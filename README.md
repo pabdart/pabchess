@@ -1,1 +1,40 @@
-# pabchess
+# PabChess
+
+Bilan de partie dans le navigateur : Stockfish évalue chaque coup, l'application calcule la précision, classe les coups (brillant, erreur, gaffe…) et permet de rejouer ses fautes.
+
+## Lancer
+
+Il faut Node 18 ou plus récent. Aucune dépendance à installer.
+
+    npm start        # http://localhost:5173
+    npm test         # tests du calcul
+    npm run openings # reconstruit data/openings.json
+
+L'application est un site statique : elle fonctionne aussi sur GitHub Pages ou tout autre hébergeur.
+
+## Organisation
+
+| Fichier | Rôle |
+| --- | --- |
+| `js/analysis.js` | Calcul : points attendus, classement, précision, commentaires |
+| `js/engine.js` | Stockfish dans des Web Workers |
+| `js/chesscom.js` | Import par l'API publique de chess.com |
+| `js/board.js` | Échiquier |
+| `js/app.js` | Interface |
+
+## Méthode
+
+- **Points attendus** : l'évaluation est convertie en probabilité de gain, `1 / (1 + e^(-0,00368208 × centipions))`.
+- **Classement** : perte < 0,02 excellent, < 0,05 bon, < 0,10 imprécision, < 0,20 erreur, au-delà gaffe. Ce sont les seuils publiés par chess.com. Chess.com les ajuste selon le classement Elo des joueurs, pas cette application.
+- **Brillant, très bon, occasion manquée** : règles de ce projet, inspirées des descriptions de chess.com (sacrifice correct, seul bon coup, faute adverse non exploitée).
+- **Précision** : formule publique de Lichess ; celle de chess.com n'est pas publiée.
+
+- **Niveau Elo** : indice fondé sur les pertes de points attendus (début de partie et positions encore disputées) et sur la longueur de la théorie suivie. Calibré sur 736 parties Lichess classées de 5 minutes ou plus (1 472 joueurs, de 800 à 2400), analysées à la profondeur 12 ; données : [TidyTuesday, 2024-10-01](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-10-01). En validation croisée, l'indice d'une partie a une corrélation de 0,64 avec l'Elo réel : une seule partie donne un ordre de grandeur, plusieurs parties affinent.
+
+## La mettre en ligne
+
+Dans les réglages du dépôt GitHub : Pages, puis « Deploy from a branch », branche `main`, dossier `/`. L'application obtient sa propre adresse et s'installe depuis le navigateur (« Installer » ou « Ajouter à l'écran d'accueil »).
+
+## Licences
+
+Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pièces de Colin M. L. Burnett via chessground : GPLv2+. Ouvertures : lichess-org/chess-openings, CC0.

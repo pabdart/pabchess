@@ -1,0 +1,493 @@
+import { Chess } from '../vendor/chess.js';
+import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, sanFr, terminalScore, winProb } from './analysis.js';
+import { analyseAll, stopAll } from './engine.js';
+import { profile, recentGames } from './chesscom.js';
+import { Board, badge } from './board.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const LEVELS = { fast: { depth: 12, ms: 1500 }, standard: { depth: 16, ms: 5000 }, deep: { depth: 20, ms: 15000 } };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('cr.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cr.' + k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+};
+
+let book = null;
+// game, evals, report : partie affichée ; ply : nombre de coups joués ;
+// pv : variante du moteur montrée sur l'échiquier ({ moves, k, n, score }) ;
+// line : coups joués librement à partir de ply ; retry : indice du coup à améliorer.
+const S = { game: null, evals: [], report: null, ply: 0, line: [], pv: null, retry: null, thinking: false, busy: false, run: 0 };
+const board = new Board($('board'), playFree);
+
+/* ---------- Position courante ---------- */
+
+const last = () => S.line.at(-1) ?? (S.ply ? S.report?.moves[S.ply - 1] ?? S.game.moves[S.ply - 1] : null);
+const fenNow = () => S.pv ? S.pv.moves[S.pv.k - 1].after : S.line.at(-1)?.after ?? S.game.fens[S.ply];
+const evalNow = () => S.line.length ? S.line.at(-1).evalAfter : S.evals[S.ply];
+const whiteScore = (ev, fen) => fen.split(' ')[1] === 'w' ? ev.lines[0].score : negate(ev.lines[0].score);
+
+function goto(ply) {
+  if (!S.game) return;
+  S.line = []; S.pv = null; S.retry = null; S.run++; S.thinking = false;
+  S.ply = Math.max(0, Math.min(S.game.moves.length, ply));
+  render();
+}
+
+/* ---------- Affichage ---------- */
+
+function render() {
+  const fen = fenNow(), ev = evalNow(), m = last(), shown = S.pv?.moves[S.pv.k - 1];
+  const cls = S.pv ? (S.pv.k === 1 && S.pv.n === 0 ? 'best' : null) : m?.cls;
+  const hideBest = S.retry !== null;
+  const showArrow = cls && !S.pv && !m.isBest && !['book', 'forced'].includes(cls) && !hideBest;
+  board.show({
+    fen, from: (shown ?? m)?.from, to: (shown ?? m)?.to, cls, mark: cls && CLASSES[cls].mark,
+    arrow: showArrow ? m.best.uci : null,
+    live: S.report && !S.pv && !S.busy && !S.thinking,
+  });
+  if (ev) {
+    const score = S.pv?.score ?? m?.score ?? whiteScore(ev, fen), w = winProb(score);
+    $('evalbar').firstElementChild.style.height = w * 100 + '%';
+    $('evalbar').lastElementChild.textContent = formatScore(score).replace(/^[+−]/, '');
+    $('evalbar').classList.toggle('neg', w < 0.5);
+    $('evalbar').setAttribute('aria-label', `Évaluation : ${formatScore(score)}`);
+  }
+  $('evalbar').classList.toggle('flip', board.flipped);
+  const colors = board.flipped ? ['w', 'b'] : ['b', 'w'];
+  ['top', 'bottom'].forEach((id, i) => { $(id).innerHTML = playerHtml(colors[i]); });
+  $('first').disabled = $('prev').disabled = !S.ply && !S.line.length && !S.pv;
+  $('last').disabled = S.ply === S.game.moves.length && !S.pv;
+  $('next').disabled = S.pv ? S.pv.k === S.pv.moves.length : S.ply === S.game.moves.length;
+  if (!S.report) return;
+  renderCoach(m);
+  const cur = $('graph').querySelector('.cur');
+  cur.style.left = S.ply / S.game.moves.length * 100 + '%';
+  const list = $('moves');
+  list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const btn = list.querySelector(`[data-ply="${S.ply}"]`);
+  if (btn) {
+    btn.setAttribute('aria-current', 'true');
+    const top = btn.parentElement.offsetTop;
+    if (top < list.scrollTop || top + 40 > list.scrollTop + list.clientHeight) list.scrollTop = top - list.clientHeight / 2;
+  } else list.scrollTop = 0;
+}
+
+const clockText = s => {
+  if (s === undefined) return '';
+  const t = Math.floor(s), h = Math.floor(t / 3600), p = n => String(n).padStart(2, '0');
+  return h ? `${h}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}` : `${Math.floor(t / 60)}:${p(t % 60)}`;
+};
+const known = v => v && v !== '?' ? v : '';
+const nameOf = c => known(S.game.headers[c === 'w' ? 'White' : 'Black']) || (c === 'w' ? 'Blancs' : 'Noirs');
+
+function playerHtml(c) {
+  const clock = clockText(S.game.moves.slice(0, S.ply).findLast(m => m.color === c)?.clock);
+  const elo = known(S.game.headers[c === 'w' ? 'WhiteElo' : 'BlackElo']);
+  return `<span class="chip ${c}"></span><b>${esc(nameOf(c))}</b>`
+    + (elo ? `<span class="rating">${esc(elo)}</span>` : '') + (clock ? `<time>${clock}</time>` : '');
+}
+
+function renderCoach(m) {
+  const buttons = [];
+  let icon = '', title, text = '', line = '', choices = '';
+  const ev = evalNow(), fen = fenNow();
+  if (S.pv) {
+    const { moves, k, n } = S.pv, first = sanFr(moves[0].san);
+    icon = n === 0 ? badge('best', CLASSES.best.mark) : '';
+    title = n === 0 ? `${first} était le meilleur coup` : `${first} était le choix n° ${n + 1}`;
+    text = k === 1 ? `À la place de ${sanFr(m.san)}. Avancez avec ▶ pour voir la suite.`
+      : `Suite possible : ${sanFr(moves[k - 1].san)}.${k === moves.length ? ' Fin de la variante.' : ''}`;
+    choices = choicesHtml(m);
+    if (k < moves.length) buttons.push(['step', 'Coup suivant']);
+    buttons.push(['back', 'Revenir à la partie']);
+  } else if (S.thinking) {
+    title = `${sanFr(m.san)}…`; text = 'Évaluation du coup.';
+  } else if (S.retry !== null && !S.line.length) {
+    const bad = S.report.moves[S.retry];
+    title = 'À vous de jouer';
+    text = `Trouvez mieux que ${sanFr(bad.san)}. Jouez votre coup sur l’échiquier.`;
+    buttons.push(['solution', 'Voir la solution'], ['back', 'Revenir à la partie']);
+  } else if (!m) {
+    title = 'Position de départ';
+    text = 'Avancez coup par coup, ou jouez vos propres coups sur l’échiquier pour les faire évaluer.';
+    if (nextBad() > 0) buttons.push(['key', myColor() ? 'Voir ma première faute' : 'Aller à la première faute']);
+  } else {
+    const e = explain(m);
+    icon = badge(m.cls, CLASSES[m.cls].mark);
+    title = e.title; text = e.text;
+    if (S.retry !== null) {
+      const ok = !BAD.has(m.cls);
+      title = ok ? `Bien joué : ${title}` : `Pas encore : ${title}`;
+      if (!ok) text = 'Cherchez un autre coup.';
+      else if (m.isBest) text = 'C’est le premier choix du moteur.';
+      if (!ok) buttons.push(['again', 'Réessayer'], ['solution', 'Voir la solution']);
+      buttons.push(['back', 'Revenir à la partie']);
+    } else if (S.line.length) buttons.push(['undo', 'Annuler ce coup'], ['back', 'Revenir à la partie']);
+    else if (BAD.has(m.cls)) {
+      buttons.push(['best', 'Voir le meilleur coup'], ['retry', 'Réessayer']);
+      if (nextBad() > 0) buttons.push(['key', 'Faute suivante']);
+    }
+    if (S.retry === null && !m.isBest && !['book', 'forced'].includes(m.cls)) choices = choicesHtml(m);
+    else if (S.retry === null && ev.lines[0].pv.length) line = `Suite : ${lineToText(fen, ev.lines[0].pv)}`;
+  }
+  const score = !S.thinking && S.retry === null && ev ? formatScore(S.pv?.score ?? m?.score ?? whiteScore(ev, fen)) : '';
+  $('coach').innerHTML = `${icon || '<span></span>'}<strong>${esc(title)}</strong><span class="score">${score}</span>`
+    + `<p>${esc(text)}</p>` + (line ? `<p class="line">${esc(line)}</p>` : '') + choices
+    + (buttons.length ? `<div class="row">${buttons.map(([a, t]) => `<button data-act="${a}">${t}</button>`).join('')}</div>` : '');
+}
+
+const choicesHtml = m => `<ul class="choices" aria-label="Meilleurs coups">${m.choices.map((c, i) => {
+  const [first, ...rest] = expandLine(m.before, c.pv);
+  return `<li><button data-line="${i}"${S.pv?.n === i ? ' aria-current="true"' : ''}><b>${formatScore(c.score)}</b><span>${esc(sanFr(first.san))}</span><em>${esc(rest.length ? lineToText(first.after, c.pv.slice(1)) : '')}</em></button></li>`;
+}).join('')}</ul>`;
+
+function eloHtml(index) {
+  const e = index === null ? null : estimateElo([index]);
+  return e ? `<span class="elo">Niveau <strong>≈ ${e.elo}</strong><br>entre ${e.low} et ${e.high}</span>` : '';
+}
+
+// Niveau du joueur lié, sur ses 50 dernières parties analysées.
+function saveLevel() {
+  const c = myColor(), index = c && S.report[c].index;
+  if (!c || index === null) return;
+  const key = gameKey(S.game), list = store.get('level', []).filter(g => g.key !== key);
+  store.set('level', [...list, { key, index, user: store.get('user', '').toLowerCase() }].slice(-50));
+}
+const gameKey = g => g.headers.Link || (g.headers.Date || '') + g.moves.map(m => m.uci).join('');
+function renderLevel() {
+  const mine = store.get('level', []).filter(g => g.user === store.get('user', '').toLowerCase());
+  $('level').hidden = !myColor() || mine.length < 2;
+  if ($('level').hidden) return;
+  const e = estimateElo(mine.map(g => g.index));
+  $('level').innerHTML = `Votre niveau sur ${mine.length} parties : <strong>≈ ${e.elo}</strong><br><span class="hint">Entre ${e.low} et ${e.high}, échelle Lichess. Sur chess.com, le même niveau correspond souvent à un nombre plus bas.</span>`;
+}
+
+// Couleur du joueur lié, ou null si ce n'est pas sa partie.
+function myColor() {
+  const me = store.get('user', '').toLowerCase(), h = S.game.headers;
+  return !me ? null : (h.White || '').toLowerCase() === me ? 'w' : (h.Black || '').toLowerCase() === me ? 'b' : null;
+}
+// Prochaine faute après la position courante (les siennes seulement, si on le connaît). 0 : aucune.
+function nextBad() {
+  const c = myColor();
+  return S.report.moves.findIndex((m, i) => i >= S.ply && BAD.has(m.cls) && (!c || m.color === c)) + 1;
+}
+
+// Sur téléphone, les boutons sont sous l'échiquier : on le ramène à l'écran.
+function revealBoard() {
+  if ($('board').getBoundingClientRect().top < 0) $('stage').scrollIntoView({ block: 'start' });
+}
+
+function showLine(n) {
+  const m = last(), c = m.choices[n];
+  S.pv = { moves: expandLine(m.before, c.pv), k: 1, n, score: c.score };
+  render(); revealBoard();
+}
+
+function renderReport() {
+  const { moves, w, b } = S.report, n = moves.length;
+  const wins = [moves[0].winWhiteBefore, ...moves.map(m => m.winWhiteAfter)];
+  const pts = wins.map((v, i) => `${i / n * 100},${100 - v * 100}`);
+  $('graph').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path fill="#fff" d="M0,100L${pts.join('L')}L100,100Z"/><path stroke="#8478b5" stroke-width="1" vector-effect="non-scaling-stroke" d="M0,50H100"/></svg><i class="cur"></i>`
+    + moves.map((m, i) => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls)
+      ? `<i class="dot" style="--c:var(--${m.cls});left:${(i + 1) / n * 100}%;top:${Math.min(94, Math.max(6, 100 - m.winWhiteAfter * 100))}%"></i>` : '').join('');
+  const pct = v => v === null ? '–' : v.toFixed(1).replace('.', ',') + ' %';
+  $('accuracy').innerHTML = [['w', w], ['b', b]].map(([c, s]) => `<div class="${c}"><span>${esc(nameOf(c))}, précision</span><b>${pct(s.accuracy)}</b>${eloHtml(s.index)}</div>`).join('');
+  $('elonote').textContent = w.index === null && b.index === null ? 'Partie trop courte pour estimer un niveau Elo.'
+    : 'Niveau estimé sur l’échelle Lichess, d’après les coups seuls. Sur une seule partie, c’est un ordre de grandeur.';
+  renderLevel();
+
+  const rows = [];
+  moves.forEach((m, i) => {
+    const no = m.before.split(' ')[5];
+    if (m.color === 'w' || !i) rows.push(`<li><span>${no}.</span>${m.color === 'b' ? '<span>…</span>' : ''}`);
+    rows[rows.length - 1] += `<button data-ply="${i + 1}" aria-label="${no}. ${esc(sanFr(m.san))}, ${CLASSES[m.cls].label}">${badge(m.cls, CLASSES[m.cls].mark)}${esc(sanFr(m.san))}</button>`;
+  });
+  $('moves').innerHTML = rows.map(r => r + '</li>').join('');
+
+  const head = `<thead><tr><th></th><th>${esc(nameOf('w'))}</th><th>${esc(nameOf('b'))}</th></tr></thead>`;
+  const cell = (c, k, v) => v ? `<td><button data-c="${c}" data-k="${k}" aria-label="${v} : ${CLASSES[k].label}, ${esc(nameOf(c))}">${v}</button></td>` : '<td class="zero">0</td>';
+  $('classes').innerHTML = head + '<tbody>' + Object.entries(CLASSES).map(([k, c]) =>
+    `<tr><th>${badge(k, c.mark)}${c.label}</th>${cell('w', k, w.counts[k])}${cell('b', k, b.counts[k])}</tr>`).join('') + '</tbody>';
+  $('phases').innerHTML = head + '<tbody>' + [['open', 'Ouverture'], ['mid', 'Milieu de partie'], ['end', 'Finale']].map(([k, t]) =>
+    `<tr><th>${t}</th><td>${pct(w.phases[k])}</td><td>${pct(b.phases[k])}</td></tr>`).join('') + '</tbody>';
+  $('report').hidden = false;
+}
+
+function renderHeader() {
+  const h = S.game.headers;
+  $('title').textContent = `${nameOf('w')} – ${nameOf('b')}`;
+  const date = /^\d{4}\.\d\d\.\d\d$/.test(h.Date || '') ? h.Date.split('.').reverse().join('/') : '';
+  const result = h.Result && h.Result !== '*' ? h.Result.replaceAll('1/2', '½') : '';
+  $('subtitle').textContent = [result, date, S.report?.opening?.slice(4)].filter(Boolean).join(', ');
+}
+
+/* ---------- Analyse ---------- */
+
+function showError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
+
+// record : { pgn, evals? } ; lève une erreur si le PGN est illisible.
+async function open(record, { ply = 0, save = true, level = $('depth').value, prefix = '' } = {}) {
+  const game = parseGame(record.pgn);
+  stopAll();
+  const run = S.openRun = ++S.run;
+  Object.assign(S, { game, evals: record.evals || [], report: null, ply: 0, line: [], pv: null, retry: null, thinking: false, busy: !record.evals });
+  board.flipped = myColor() === 'b';
+  showError('');
+  $('report').hidden = true;
+  $('progress').hidden = Boolean(record.evals);
+  renderHeader(); render();
+
+  if (!record.evals) {
+    const total = game.fens.length, evals = S.evals = new Array(total);
+    const todo = [];
+    game.fens.forEach((fen, i) => {
+      const t = terminalScore(fen);
+      if (t) evals[i] = { depth: 0, lines: [{ score: t, pv: [] }] }; else todo.push(i);
+    });
+    let done = total - todo.length;
+    const tick = () => {
+      $('bar').value = done / total;
+      $('progresstext').textContent = prefix + (done ? `Analyse en cours : ${done} positions sur ${total}` : 'Chargement du moteur…');
+    };
+    tick();
+    try {
+      await analyseAll(todo.map(i => game.fens[i]), LEVELS[level], (k, ev) => {
+        if (run !== S.openRun) return;
+        evals[todo[k]] = ev; done++; tick();
+      });
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        S.busy = false; $('progress').hidden = true;
+        showError(`L’analyse a échoué. ${err.message}`);
+      }
+      return;
+    }
+    record = { pgn: record.pgn, evals };
+  }
+  S.busy = false;
+  $('progress').hidden = true;
+  S.report = buildReport(game, S.evals, book);
+  if (save) {
+    const label = `${nameOf('w')} – ${nameOf('b')}`;
+    const list = store.get('games', []).filter(g => g.pgn !== record.pgn);
+    store.set('games', [{ ...record, label, at: Date.now() }, ...list].slice(0, 15));
+  }
+  if (save) saveLevel();
+  renderHeader(); renderReport(); goto(ply);
+}
+
+// Coup joué librement sur l'échiquier : on l'évalue comme un coup de la partie.
+async function playFree(uci) {
+  const before = fenNow(), evalBefore = evalNow(), prev = last();
+  const g = new Chess(before);
+  const m = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  const move = { san: m.san, uci: m.lan, from: m.from, to: m.to, color: m.color, piece: m.piece, captured: m.captured, before: m.before, after: m.after };
+  if (!S.line.length && S.retry === null && S.game.moves[S.ply]?.uci === move.uci) return goto(S.ply + 1);
+  const run = ++S.run;
+  S.line.push(move);
+  S.thinking = true;
+  render();
+  try {
+    const t = terminalScore(move.after);
+    let ev = t && { depth: 0, lines: [{ score: t, pv: [] }] };
+    if (!ev) await analyseAll([move.after], LEVELS.standard, (_, r) => { ev = r; });
+    if (run !== S.run) return;
+    S.line[S.line.length - 1] = { ...judgeMove({ move, evalBefore, evalAfter: ev, prev }), evalAfter: ev };
+  } catch (err) {
+    if (run !== S.run) return;
+    S.line.pop();
+    if (err.name !== 'AbortError') showError(err.message);
+  }
+  S.thinking = false;
+  render();
+}
+
+/* ---------- Commandes ---------- */
+
+const undo = () => { S.run++; S.thinking = false; S.line.pop(); render(); };
+const actions = {
+  retry() { const i = S.ply - 1; goto(i); S.retry = i; render(); revealBoard(); },
+  again: undo, undo,
+  solution() { goto(S.retry + 1); showLine(0); },
+  best() { showLine(0); },
+  step: () => forward(),
+  back() { if (S.pv) { S.pv = null; render(); } else goto(S.retry !== null ? S.retry + 1 : S.ply); },
+  key() { goto(nextBad()); revealBoard(); },
+};
+$('coach').onclick = e => {
+  const d = e.target.closest('button')?.dataset;
+  if (d?.line) showLine(+d.line); else actions[d?.act]?.();
+};
+function forward() {
+  if (!S.pv) return goto(S.ply + 1);
+  if (S.pv.k < S.pv.moves.length) { S.pv.k++; render(); }
+}
+function back() {
+  if (!S.pv) return stepBack();
+  if (S.pv.k > 1) S.pv.k--; else S.pv = null;
+  render();
+}
+const stepBack = () => S.line.length ? undo() : goto(S.ply - 1);
+$('first').onclick = () => goto(0);
+$('prev').onclick = back;
+$('next').onclick = forward;
+$('last').onclick = () => goto(Infinity);
+$('flip').onclick = () => { board.flipped = !board.flipped; render(); };
+addEventListener('keydown', e => {
+  if (!S.game || $('dialog').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
+  const k = { ArrowLeft: back, ArrowRight: forward, Home: () => goto(0), End: () => goto(Infinity), f: $('flip').onclick }[e.key];
+  if (k) { e.preventDefault(); k(); }
+});
+$('graph').onclick = e => {
+  const r = $('graph').getBoundingClientRect();
+  goto(Math.round((e.clientX - r.left) / r.width * S.game.moves.length));
+};
+$('moves').onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.ply); };
+$('classes').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const hits = S.report.moves.flatMap((m, i) => m.color === b.dataset.c && m.cls === b.dataset.k ? [i + 1] : []);
+  goto(hits.find(p => p > S.ply) ?? hits[0]);
+};
+$('cancel').onclick = () => { stopAll(); S.busy = false; $('progress').hidden = true; showError('Analyse annulée. Choisissez une partie pour recommencer.'); };
+
+/* ---------- Choix de la partie ---------- */
+
+const TABS = ['site', 'pgn', 'saved'];
+function tab(name) {
+  for (const t of TABS) {
+    $('tab-' + t).setAttribute('aria-selected', t === name);
+    $('pane-' + t).hidden = t !== name;
+  }
+  if (name === 'saved') {
+    const list = store.get('games', []);
+    $('saved').innerHTML = list.map((g, i) => `<li><button data-i="${i}"><span></span><span>${esc(g.label)}</span><span></span><em>Analysée le ${new Date(g.at).toLocaleDateString('fr-FR')}</em></button></li>`).join('')
+      || '<li class="hint">Les 15 dernières parties analysées dans ce navigateur apparaîtront ici.</li>';
+  }
+}
+TABS.forEach(t => { $('tab-' + t).onclick = () => tab(t); });
+$('new').onclick = () => { $('dialog').showModal(); if (store.get('user', '')) link(store.get('user', '')); };
+$('close').onclick = () => $('dialog').close();
+$('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
+$('depth').value = store.get('depth', 'standard');
+$('depth').onchange = () => store.set('depth', $('depth').value);
+
+function pgnError(err) {
+  const at = err.location?.start;
+  const why = at ? `Vérifiez la ligne ${at.line}, colonne ${at.column}.`
+    : /^Invalid move/.test(err.message) ? `Coup impossible : ${err.message.split(': ').pop()}.`
+    : /^Aucun coup/.test(err.message) ? err.message : 'Seules les parties d’échecs classiques sont prises en charge.';
+  return `Ce PGN n’est pas lisible. ${why}`;
+}
+function launch(record, onError) {
+  try { parseGame(record.pgn); } catch (err) { onError(err); return; }
+  $('dialog').close();
+  open(record).catch(err => showError(err.message));
+}
+
+$('pgn').value = store.get('draft', '');
+$('pgn').oninput = () => store.set('draft', $('pgn').value);
+$('pgnform').onsubmit = e => {
+  e.preventDefault();
+  $('pgnmsg').textContent = '';
+  if (!$('pgn').value.trim()) { $('pgnmsg').textContent = 'Collez d’abord le PGN de la partie.'; return; }
+  launch({ pgn: $('pgn').value.trim() }, err => { $('pgnmsg').textContent = pgnError(err); });
+};
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  if (f) { $('pgn').value = await f.text(); $('pgn').oninput(); }
+  e.target.value = '';
+};
+
+let blocked = false, found = [], older = null, currentUser = '';
+addEventListener('securitypolicyviolation', e => { if (e.blockedURI.includes('chess.com')) blocked = true; });
+const OUTCOME = { win: 'Gagnée', loss: 'Perdue', draw: 'Nulle' };
+const PACE = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Différé' };
+async function loadGames(first) {
+  $('more').hidden = true;
+  $('sitemsg').textContent = 'Recherche des parties…';
+  if (first) { found = []; older = null; $('games').innerHTML = ''; }
+  const user = currentUser;
+  try {
+    if (first) {
+      const p = await profile(user);
+      if (user !== currentUser) return;
+      store.set('user', p.name); showAccount(p);
+    }
+    const r = await recentGames(user, older);
+    if (user !== currentUser) return;
+    found.push(...r.games); older = r.older;
+    $('sitemsg').textContent = found.length ? '' : 'Aucune partie classique trouvée pour ce pseudo.';
+    $('games').innerHTML = found.map((g, i) => `<li><button data-i="${i}"><span class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></span><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><span>${OUTCOME[g.outcome]}</span><em>${esc(PACE[g.timeClass] || g.timeClass)}, ${g.date.toLocaleDateString('fr-FR')}</em></button></li>`).join('');
+    $('more').hidden = !older.length;
+    $('batch').hidden = found.length < 2;
+  } catch (err) {
+    if (user !== currentUser) return;
+    await new Promise(r => setTimeout(r, 50));
+    $('sitemsg').textContent = blocked
+      ? 'Cette version en ligne ne peut pas contacter chess.com. Collez le PGN de la partie dans l’onglet PGN, ou lancez l’application sur votre ordinateur.'
+      : err instanceof TypeError ? 'Impossible de joindre chess.com. Vérifiez votre connexion, ou collez le PGN.' : err.message;
+  }
+}
+$('user').value = store.get('user', '');
+$('userform').onsubmit = e => {
+  e.preventDefault();
+  currentUser = $('user').value.trim();
+  if (!currentUser) return;
+  loadGames(true);
+};
+function showAccount(p) {
+  $('userform').hidden = Boolean(p); $('account').hidden = !p;
+  if (p) $('account').innerHTML = (p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : '')
+    + `<div><b>${esc(p.name)}</b><p>${p.ratings.map(([k, r]) => `${PACE[k]} ${esc(r)}`).join(', ')}</p></div><button id="unlink">Délier</button>`;
+}
+// Compte déjà lié : recharge le profil et les dernières parties.
+function link(user) { currentUser = user; $('user').value = user; loadGames(true); }
+$('account').onclick = e => {
+  if (e.target.id !== 'unlink') return;
+  store.set('user', ''); currentUser = ''; found = [];
+  $('user').value = $('games').innerHTML = $('sitemsg').textContent = ''; $('more').hidden = $('batch').hidden = true;
+  showAccount(null);
+};
+// Analyse rapide des dernières parties, l'une après l'autre. S'arrête si on annule ou change de partie.
+$('batch').onclick = async () => {
+  const games = found.slice(0, 10).filter(g => { try { return parseGame(g.pgn); } catch { return false; } });
+  const done = new Set(store.get('level', []).map(g => g.key));
+  const todo = games.filter(g => !done.has(gameKey(parseGame(g.pgn))));
+  $('dialog').close();
+  for (const [i, g] of (todo.length ? todo : games.slice(0, 1)).entries()) {
+    const p = open({ pgn: g.pgn }, { level: 'fast', prefix: todo.length > 1 ? `Partie ${i + 1} sur ${todo.length}. ` : '' });
+    const mine = S.openRun;
+    await p;
+    if (S.openRun !== mine || !S.report) return;
+  }
+  $('level').scrollIntoView({ block: 'center' });
+};
+$('more').onclick = () => loadGames(false);
+$('games').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) launch({ pgn: found[b.dataset.i].pgn }, err => { $('sitemsg').textContent = pgnError(err); });
+};
+$('saved').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) { const { pgn, evals } = store.get('games', [])[b.dataset.i]; launch({ pgn, evals }, err => showError(err.message)); }
+};
+
+/* ---------- Démarrage ---------- */
+
+const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; };
+setTheme(store.get('theme', 'marine'));
+$('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };
+tab(window.claude ? 'pgn' : 'site');
+try {
+  const load = async u => { const r = await fetch(u); if (!r.ok) throw new Error(`${u} : ${r.status}`); return r.json(); };
+  const [b, demo] = await Promise.all([load('data/openings.json'), load('data/demo.json')]);
+  book = b;
+  const recent = store.get('games', [])[0];
+  if (recent) await open(recent, { save: false });
+  else { await open(demo, { ply: 31, save: false }); $('subtitle').textContent += ' (partie d’exemple)'; }
+} catch (err) {
+  $('subtitle').textContent = '';
+  showError(`Le chargement a échoué. ${err.message}`);
+}

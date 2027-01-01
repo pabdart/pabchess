@@ -1,0 +1,14 @@
+{
+  "name": "pabchess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Analyse de parties d'échecs dans le navigateur, avec Stockfish",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "pieces": "node scripts/build-pieces.mjs",
+    "openings": "node scripts/build-openings.mjs"
+  }
+}
