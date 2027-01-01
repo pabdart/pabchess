@@ -35,6 +35,10 @@ L'application est un site statique : elle fonctionne aussi sur GitHub Pages ou t
 
 Dans les réglages du dépôt GitHub : Pages, puis « Deploy from a branch », branche `main`, dossier `/`. L'application obtient sa propre adresse et s'installe depuis le navigateur (« Installer » ou « Ajouter à l'écran d'accueil »).
 
+## Extension Chrome
+
+`npm run extension` assemble l'extension dans `dist/extension`. Dans Chrome : `chrome://extensions`, activer le mode développeur, « Charger l'extension non empaquetée », choisir ce dossier. Sur une page de partie chess.com, un clic sur l'icône ouvre son analyse.
+
 ## Licences
 
 Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pièces de Colin M. L. Burnett via chessground : GPLv2+. Ouvertures : lichess-org/chess-openings, CC0.

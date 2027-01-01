@@ -31,6 +31,17 @@ export async function recentGames(user, older = null, want = 20) {
   return { games: games.map(g => summary(g, user)), older: rest };
 }
 
+// Cherche une partie (« live/123 ») dans les archives récentes du joueur. null si absente.
+export async function findGame(user, id, months = 3) {
+  const name = encodeURIComponent(user.trim().toLowerCase());
+  const { archives } = await get(`${API}${name}/games/archives`);
+  for (const url of archives.slice(-months).reverse()) {
+    const hit = (await get(url)).games.find(g => g.url?.endsWith('/' + id));
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function summary(g, user) {
   const white = g.white.username.toLowerCase() === user.trim().toLowerCase();
   const me = white ? g.white : g.black, other = white ? g.black : g.white;

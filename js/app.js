@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, sanFr, terminalScore, winProb } from './analysis.js';
 import { analyseAll, stopAll } from './engine.js';
-import { profile, recentGames } from './chesscom.js';
+import { findGame, profile, recentGames } from './chesscom.js';
 import { Board, badge } from './board.js';
 
 const $ = id => document.getElementById(id);
@@ -414,6 +414,7 @@ async function loadGames(first) {
       const p = await profile(user);
       if (user !== currentUser) return;
       store.set('user', p.name); showAccount(p);
+      if (wanted) { openWanted(); }
     }
     const r = await recentGames(user, older);
     if (user !== currentUser) return;
@@ -474,6 +475,26 @@ $('saved').onclick = e => {
   if (b) { const { pgn, evals } = store.get('games', [])[b.dataset.i]; launch({ pgn, evals }, err => showError(err.message)); }
 };
 
+// Partie demandée par l'extension ou par un lien : ?game=live/123
+let wanted = /^(live|daily)\/\d+$/.exec(new URLSearchParams(location.search).get('game') || '')?.[0];
+async function openWanted() {
+  const id = wanted, user = store.get('user', '');
+  if (!id) return;
+  const ask = msg => { tab('site'); if (!$('dialog').open) $('dialog').showModal(); $('sitemsg').textContent = msg; };
+  if (!user) return ask('Liez votre compte : la partie ouverte sera ensuite analysée.');
+  wanted = null;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const g = await findGame(user, id);
+    if (!g) { showError(`Cette partie n’est pas dans vos parties récentes. Si vous venez de la finir, chess.com peut mettre un moment à la rendre disponible. Sinon, collez son PGN.`); return; }
+    if (g.rules !== 'chess') { showError('Cette variante n’est pas prise en charge.'); return; }
+    const known = store.get('games', []).find(r => r.pgn === g.pgn);
+    launch(known ? { pgn: known.pgn, evals: known.evals } : { pgn: g.pgn }, err => showError(pgnError(err)));
+  } catch (err) {
+    showError(err instanceof TypeError ? 'Impossible de joindre chess.com. Vérifiez votre connexion, ou collez le PGN.' : err.message);
+  }
+}
+
 /* ---------- Démarrage ---------- */
 
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; };
@@ -487,6 +508,7 @@ try {
   const recent = store.get('games', [])[0];
   if (recent) await open(recent, { save: false });
   else { await open(demo, { ply: 31, save: false }); $('subtitle').textContent += ' (partie d’exemple)'; }
+  openWanted();
 } catch (err) {
   $('subtitle').textContent = '';
   showError(`Le chargement a échoué. ${err.message}`);

@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
+    "extension": "node scripts/build-extension.mjs",
     "pieces": "node scripts/build-pieces.mjs",
     "openings": "node scripts/build-openings.mjs"
   }
