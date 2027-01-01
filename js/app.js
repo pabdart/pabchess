@@ -255,7 +255,7 @@ function spokenText(m) {
 }
 
 function narrate(m) {
-  if (S.thinking || S.busy || !(V.on || V.auto)) return;
+  if (!$('home').hidden || S.thinking || S.busy || !(V.on || V.auto)) return;
   const text = spokenText(m), key = fenNow() + text;
   if (key === V.said) return; // même position réaffichée (échiquier retourné, par exemple)
   V.said = key;
@@ -422,7 +422,7 @@ $('next').onclick = forward;
 $('last').onclick = () => goto(Infinity);
 $('flip').onclick = () => { board.flipped = !board.flipped; render(); };
 addEventListener('keydown', e => {
-  if (!S.game || $('dialog').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
+  if (!S.game || !$('home').hidden || $('dialog').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
   const k = { ArrowLeft: back, ArrowRight: forward, Home: () => goto(0), End: () => goto(Infinity), f: $('flip').onclick }[e.key];
   if (k) { e.preventDefault(); k(); }
 });
@@ -469,7 +469,7 @@ function pgnError(err) {
 }
 function launch(record, onError) {
   try { parseGame(record.pgn); } catch (err) { onError(err); return; }
-  $('dialog').close();
+  $('dialog').close(); hideHome();
   open(record).catch(err => showError(err.message));
 }
 
@@ -540,6 +540,7 @@ $('account').onclick = e => {
 };
 // Analyse rapide des dernières parties, l'une après l'autre. S'arrête si on annule ou change de partie.
 $('batch').onclick = async () => {
+  hideHome();
   const games = found.slice(0, 10).filter(g => { try { return parseGame(g.pgn); } catch { return false; } });
   const done = new Set(store.get('level', []).map(g => g.key));
   const todo = games.filter(g => !done.has(gameKey(parseGame(g.pgn))));
@@ -569,7 +570,7 @@ async function openWanted() {
   if (!id) return;
   const ask = msg => { tab('site'); if (!$('dialog').open) $('dialog').showModal(); $('sitemsg').textContent = msg; };
   if (!user) return ask('Liez votre compte : la partie ouverte sera ensuite analysée.');
-  wanted = null;
+  wanted = null; hideHome();
   history.replaceState(null, '', location.pathname);
   try {
     const g = await findGame(user, id);
@@ -581,6 +582,47 @@ async function openWanted() {
     showError(err instanceof TypeError ? 'Impossible de joindre chess.com. Vérifiez votre connexion, ou collez le PGN.' : err.message);
   }
 }
+
+/* ---------- Accueil ---------- */
+
+const online = Boolean(window.claude); // version hébergée sur Claude : pas d'accès à chess.com
+function showHome() {
+  setAuto(false); hush(); V.said = '';
+  const user = store.get('user', ''), list = store.get('games', []);
+  $('homeform').hidden = online || Boolean(user);
+  $('homegames').hidden = online || !user;
+  $('homelead').textContent = user ? `Bonjour ${user}. Quelle partie analysons-nous ?` : 'Analysez vos parties, comprenez vos erreurs.';
+  $('homepgn').classList.toggle('gold', online);
+  $('homeresume').hidden = Boolean(list.length);
+  $('homerecent').hidden = !list.length;
+  $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
+  $('home').hidden = false; document.querySelector('main').hidden = true;
+  scrollTo(0, 0);
+}
+function hideHome() {
+  if ($('home').hidden) return;
+  $('home').hidden = true; document.querySelector('main').hidden = false;
+  if (S.game) render();
+}
+const pick = name => { tab(name); $('dialog').showModal(); };
+$('brand').onclick = showHome;
+$('homeform').onsubmit = e => {
+  e.preventDefault();
+  const user = $('homeuser').value.trim();
+  if (user) { pick('site'); link(user); }
+};
+$('homegames').onclick = () => { tab('site'); $('new').onclick(); };
+$('homepgn').onclick = () => pick('pgn');
+$('homeresume').onclick = hideHome;
+$('homelist').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) { const { pgn, evals } = store.get('games', [])[b.dataset.i]; launch({ pgn, evals }, err => showError(pgnError(err))); }
+};
+// Si on ferme la fenêtre après avoir lié son compte, l'accueil doit en tenir compte.
+$('dialog').addEventListener('close', () => { if (!$('home').hidden) showHome(); });
+$('homeboard').innerHTML = ['bk', '', 'br', '', '', '', 'bp', '', 'wq', 'bp', '', '', 'wn', '', '', 'wp', '', '', 'bb', '', '', 'wk', '', 'wr', '']
+  .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}"></div>` : ''}</div>`).join('');
+if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
 
@@ -597,6 +639,7 @@ try {
   else { await open(demo, { ply: 31, save: false }); $('subtitle').textContent += ' (partie d’exemple)'; }
   openWanted();
 } catch (err) {
+  hideHome();
   $('subtitle').textContent = '';
   showError(`Le chargement a échoué. ${err.message}`);
 }

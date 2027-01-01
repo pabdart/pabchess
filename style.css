@@ -173,3 +173,27 @@ textarea{margin-top:8px;font:14px/1.45 ui-monospace,monospace;resize:vertical}
 .list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list em{font-style:normal;font-weight:400;color:var(--soft);font-size:14px;grid-column:2}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#brand{display:block;min-height:0;padding:0;border:0;background:none}#brand:hover{background:none;text-decoration:underline}
+#home{min-height:100dvh;position:relative;overflow:hidden;display:grid;align-items:center;background:#10156a;color:#fff}
+#homein{position:relative;z-index:1;padding:40px clamp(20px,6vw,90px);max-width:620px}
+#logo{font-weight:900;font-size:clamp(76px,13vw,150px);line-height:.84;letter-spacing:-.035em}
+#logo span{display:block}#logo span+span{color:#f0b62a}
+#homelead{font-size:20px;margin:24px 0 22px}
+#home label{font-weight:600}
+#home input{background:#fff;color:#1d1833;border-color:#fff}
+#home button{background:#262c87;border-color:#4a52b5;color:#fff}#home button:hover{background:#353ca3}
+#home .gold,#home .gold:hover{background:#f0b62a;border-color:#f0b62a;color:#10156a}
+#home :focus-visible{outline-color:#fff}
+#homeacts{margin-top:14px}
+#homerecent h2{font-size:17px;margin:30px 0 6px}
+#homelist{list-style:none;margin:0;padding:0}
+#homelist button{width:100%;display:flex;justify-content:space-between;gap:14px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid #353ca3;border-radius:0;padding:0 4px}
+#homelist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#homelist time{flex:none;font-weight:400;font-size:14px;color:#c3c9ef}
+#homeboard{position:absolute;left:max(56%,600px);top:50%;width:max(74vh,620px);aspect-ratio:1;display:grid;grid-template:repeat(5,1fr)/repeat(5,1fr);transform:translateY(-50%) rotate(-9deg);box-shadow:0 0 0 10px #fff,0 30px 60px #0006}
+@media(max-width:899px){
+  #home{align-items:start}
+  #homein{padding-top:44px;padding-bottom:300px;max-width:none}
+  #homeboard{left:18%;top:auto;bottom:-190px;width:420px;transform:rotate(-9deg)}
+}
