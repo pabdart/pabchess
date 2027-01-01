@@ -31,6 +31,7 @@
     </div>
     <p id="homemsg" role="status"></p>
     <div id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></div>
+    <div id="homecats" hidden><h2>Vos parties enregistrées</h2><div class="row" id="homecatlist"></div></div>
     <div id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist" class="homelist"></ul></div>
   </div>
   <div id="homeboard" data-board="marine" aria-hidden="true"></div>
@@ -54,18 +55,8 @@
     <span id="voicebox">
       <button id="play">Lecture commentée</button>
       <button id="voice" aria-pressed="false">Voix</button>
-      <select id="voicepick" aria-label="Choix de la voix" hidden></select>
+      <button id="settings">Réglages</button>
     </span>
-    <label id="themebox">Échiquier
-      <select id="theme">
-        <option value="marine">Bleu marine</option>
-        <option value="bois">Bois</option>
-        <option value="vert">Vert</option>
-        <option value="bleu">Bleu</option>
-        <option value="gris">Gris</option>
-        <option value="violet">Violet</option>
-      </select>
-    </label>
     </div>
     <p id="voicemsg" role="status" hidden></p>
   </section>
@@ -77,7 +68,7 @@
         <h1 id="title">Analyse de partie</h1>
         <p id="subtitle">Chargement…</p>
       </div>
-      <button id="new" class="primary">Nouvelle partie</button>
+      <div class="headacts"><button id="new" class="primary">Nouvelle partie</button><button id="keep" hidden>☆ Enregistrer</button></div>
     </header>
 
     <div id="progress" hidden>
@@ -87,7 +78,7 @@
     <p id="error" role="alert" hidden></p>
 
     <div id="report" hidden>
-      <div id="coach" aria-live="polite"></div>
+      <div id="coach" class="fresh" aria-live="polite"></div>
       <div id="graph" role="img" aria-label="Courbe d’évaluation : cliquez pour aller à un coup"></div>
       <div id="accuracy"></div>
       <p class="hint" id="elonote"></p>
@@ -110,7 +101,8 @@
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-site" aria-controls="pane-site">chess.com</button>
     <button role="tab" id="tab-pgn" aria-controls="pane-pgn">PGN</button>
-    <button role="tab" id="tab-saved" aria-controls="pane-saved">Déjà analysées</button>
+    <button role="tab" id="tab-lib" aria-controls="pane-lib">Enregistrées</button>
+    <button role="tab" id="tab-saved" aria-controls="pane-saved">Récentes</button>
   </div>
   <label class="depth">Analyse
     <select id="depth">
@@ -138,8 +130,42 @@
       <p id="pgnmsg" role="alert"></p>
     </form>
   </div>
+  <div id="pane-lib" role="tabpanel">
+    <div class="row"><select id="libcat" aria-label="Catégorie"></select>
+      <select id="libsort" aria-label="Trier"><option value="date">Les plus récentes</option><option value="acc">Meilleure précision</option></select></div>
+    <ul id="lib" class="list"></ul>
+    <button id="export" hidden>Télécharger ces parties (PGN)</button>
+  </div>
   <div id="pane-saved" role="tabpanel"><ul id="saved" class="list"></ul></div>
 </dialog>
+
+<dialog id="keepdlg" aria-labelledby="keeptitle">
+  <form id="keepform">
+    <div class="dlghead"><h2 id="keeptitle">Enregistrer la partie</h2><button type="button" class="x" aria-label="Fermer">✕</button></div>
+    <fieldset id="cats"><legend>Catégorie</legend></fieldset>
+    <label for="newcat">Ou nouvelle catégorie</label><input id="newcat" maxlength="40" autocomplete="off">
+    <label for="note">Note personnelle</label><textarea id="note" rows="3" maxlength="500"></textarea>
+    <p id="keepmsg" role="alert"></p>
+    <div class="row"><button class="primary">Enregistrer</button><button type="button" id="unkeep" hidden>Retirer de mes parties</button></div>
+  </form>
+</dialog>
+
+<dialog id="setdlg" aria-labelledby="settitle">
+  <div class="dlghead"><h2 id="settitle">Réglages</h2><button class="x" aria-label="Fermer">✕</button></div>
+  <label class="set">Échiquier <select id="theme">
+    <option value="marine">Bleu marine</option><option value="bois">Bois</option><option value="vert">Vert</option>
+    <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>
+  <label class="set" id="voiceset">Voix <select id="voicepick"></select></label>
+  <label class="set">Flèches sur l’échiquier <input type="checkbox" id="arrows"></label>
+  <label class="set">Animations <input type="checkbox" id="motion"></label>
+  <button id="guide">Revoir le guide</button>
+</dialog>
+
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourtitle" hidden>
+  <div id="spot"></div>
+  <div id="bubble"><i></i><strong id="tourtitle"></strong><p id="tourtext"></p>
+    <div class="row"><button id="tournext" class="primary">Suivant</button><button id="tourend">Passer</button></div></div>
+</div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ input,select,textarea{width:100%;min-height:44px;padding:8px 12px;border:1px sol
 
 main{display:grid;grid-template-columns:minmax(0,1fr)}
 #stage{background:var(--stage);color:#f2f0fa;padding:14px 16px 16px;display:grid;gap:10px;align-content:center;justify-items:center}
-#stage>*{width:100%;max-width:min(100%,calc(100dvh - 245px),760px)}
+#stage>*{width:100%;max-width:min(100%,calc(100dvh - 200px),760px)}
 #panel{padding:22px 16px 32px}
 @media(min-width:900px){
   main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100dvh}
@@ -158,7 +158,7 @@ dialog{width:min(600px,calc(100vw - 24px));max-height:min(760px,calc(100dvh - 24
 dialog::backdrop{background:#17132ab8}
 .dlghead{display:flex;justify-content:space-between;align-items:center}.dlghead h2{margin:0;font-size:24px}
 .tabs{display:flex;gap:4px;margin:14px 0;border-bottom:1px solid var(--line)}
-.tabs button{border:0;border-radius:8px 8px 0 0;background:none;padding:0 14px}
+.tabs{overflow-x:auto}.tabs button{flex:none;border:0;border-radius:8px 8px 0 0;background:none;padding:0 14px}
 .tabs button[aria-selected=true]{box-shadow:inset 0 -3px var(--accent);color:var(--accent)}
 .depth{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin-bottom:16px}
 [role=tabpanel] label{font-weight:600}
@@ -172,7 +172,7 @@ textarea{margin-top:8px;font:14px/1.45 ui-monospace,monospace;resize:vertical}
 .list .chip{border-color:var(--soft)}
 .list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list em{font-style:normal;font-weight:400;color:var(--soft);font-size:14px;grid-column:2}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 #brand{display:block;min-height:0;padding:0;border:0;background:none}#brand:hover{background:none;text-decoration:underline}
 #home{min-height:100dvh;position:relative;overflow:hidden;display:grid;align-items:center;background:#10156a;color:#fff}
@@ -201,3 +201,48 @@ textarea{margin-top:8px;font:14px/1.45 ui-monospace,monospace;resize:vertical}
 #homefound button{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto}
 #homefound time{min-width:84px;text-align:right}
 #homefound .win{color:#8be0a4}#homefound .loss{color:#ffab9f}#homefound .draw{color:#c3c9ef}
+
+.headacts{display:grid;gap:8px;flex:none}
+#keep.on{background:#f0b62a;border-color:#f0b62a;color:#1d1833}
+#keepdlg form,#setdlg{gap:10px}#keepdlg form,#setdlg[open]{display:grid}
+#keepdlg label{font-weight:600;margin-top:6px}
+#keepdlg textarea{margin:0;font:inherit}
+#cats{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:6px 0 0}#cats legend{font-weight:600;padding:0 0 8px}
+#cats label{margin:0;position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;cursor:pointer}
+#cats input{position:absolute;opacity:0;width:1px;min-height:0}
+#cats label:has(:checked){background:var(--accent);color:var(--onaccent);border-color:transparent}
+#cats label:has(:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+#keepmsg:not(:empty){color:light-dark(#b8211e,#ff9c92)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:50px;border-bottom:1px solid var(--line);font-weight:600}
+.set select{width:auto;max-width:60%}.set input{width:24px;min-height:0;height:24px;accent-color:var(--accent)}
+#pane-lib .row select{flex:1 1 180px;width:auto}
+.list .note{white-space:normal;color:var(--ink)}
+.key{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle;background:var(--k)}
+.keys{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;color:var(--soft)}
+
+#tour{position:fixed;inset:0;z-index:50}
+#spot{position:fixed;border-radius:12px;box-shadow:0 0 0 4px #f0b62a,0 0 0 200vmax #0b0e38b8;transition:all .3s}
+#bubble{position:fixed;width:min(330px,calc(100vw - 32px));padding:16px 18px;border-radius:12px;background:#fff;color:#1d1833;transition:top .3s,left .3s}
+#bubble strong{font-size:19px;line-height:1.25}#bubble p{margin-top:4px}
+#bubble i{position:absolute;width:18px;height:18px;background:#fff;transform:rotate(45deg);left:var(--x);top:-8px}
+#bubble.up i{top:auto;bottom:-8px}
+#bubble button{border-color:#dcd8ea;background:#fff;color:#1d1833}#bubble .primary{background:#5a46b8;color:#fff}
+
+body:not(.still) .fresh .badge{animation:pop .3s .12s backwards}
+body:not(.still) .fresh svg path{animation:fade .35s .2s backwards}
+body:not(.still) #coach.fresh>*{animation:rise .25s backwards}
+body:not(.still) #graph.fresh svg{animation:wipe .9s ease-out}
+body:not(.still) #graph.fresh .dot{animation:pop .3s .8s backwards}
+body:not(.still) #logo span{animation:slidein .6s cubic-bezier(.2,.9,.3,1) backwards}
+body:not(.still) #logo span+span{animation-delay:.12s}
+body:not(.still) #homeboard{animation:boardin .8s cubic-bezier(.2,.9,.3,1) backwards}
+body:not(.still) #homeboard .pc{animation:drop .45s calc(.45s + var(--i)*.05s) backwards}
+body:not(.still) dialog[open]{animation:rise .2s}
+@keyframes pop{from{transform:scale(0)}70%{transform:scale(1.25)}}
+@keyframes fade{from{opacity:0}}
+@keyframes rise{from{opacity:0;translate:0 8px}}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes slidein{from{opacity:0;translate:-60px 0}}
+@keyframes boardin{from{opacity:0;translate:120px 40px}}
+@keyframes drop{from{opacity:0;transform:translateY(-45%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

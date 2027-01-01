@@ -10,9 +10,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const LEVELS = { fast: { depth: 12, ms: 1500 }, standard: { depth: 16, ms: 5000 }, deep: { depth: 20, ms: 15000 } };
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('cr.' + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('cr.' + k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+  set(k, v) { try { localStorage.setItem('cr.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 
+const online = Boolean(window.claude); // version hébergée sur Claude : pas d'accès à chess.com
 let book = null;
 // game, evals, report : partie affichée ; ply : nombre de coups joués ;
 // pv : variante du moteur montrée sur l'échiquier ({ moves, k, n, score }) ;
@@ -36,6 +37,22 @@ function goto(ply) {
 
 /* ---------- Affichage ---------- */
 
+const ARROW = { best: '#45802a', reply: '#d9503f', next: '#2f6fb0' };
+const still = () => !store.get('motion', true) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Vert : le meilleur coup. Rouge : la réponse adverse qui punit une faute. Bleu : suite d'une variante.
+function arrowsFor(m, cls, showBest) {
+  if (!store.get('arrows', true)) return [];
+  if (S.pv) {
+    const n = S.pv.moves[S.pv.k];
+    return n ? [{ uci: n.from + n.to, color: ARROW.next }] : [];
+  }
+  const out = [];
+  if (showBest && BAD.has(cls) && m.reply?.length) out.push({ uci: m.reply[0], color: ARROW.reply });
+  if (showBest) out.push({ uci: m.best.uci, color: ARROW.best });
+  return out;
+}
+const keysHtml = list => store.get('arrows', true) ? `<p class="keys">${list.map(([k, t]) => `<span><i class="key" style="--k:${ARROW[k]}"></i>${t}</span>`).join('')}</p>` : '';
+
 function render() {
   const fen = fenNow(), ev = evalNow(), m = last(), shown = S.pv?.moves[S.pv.k - 1];
   const cls = S.pv ? (S.pv.k === 1 && S.pv.n === 0 ? 'best' : null) : m?.cls;
@@ -43,7 +60,7 @@ function render() {
   const showArrow = cls && !S.pv && !m.isBest && !['book', 'forced'].includes(cls) && !hideBest;
   board.show({
     fen, from: (shown ?? m)?.from, to: (shown ?? m)?.to, cls, mark: cls && CLASSES[cls].mark,
-    arrow: showArrow ? m.best.uci : null,
+    arrows: arrowsFor(m, cls, showArrow), animate: !still(),
     live: S.report && !S.pv && !S.busy && !S.thinking,
   });
   if (ev) {
@@ -91,7 +108,7 @@ function playerHtml(c) {
 
 function renderCoach(m) {
   const buttons = [];
-  let icon = '', title, text = '', line = '', choices = '';
+  let icon = '', title, text = '', line = '', choices = '', keys = '';
   const ev = evalNow(), fen = fenNow();
   if (S.pv) {
     const { moves, k, n } = S.pv, first = sanFr(moves[0].san);
@@ -100,6 +117,7 @@ function renderCoach(m) {
     text = k === 1 ? `À la place de ${sanFr(m.san)}. Avancez avec ▶ pour voir la suite.`
       : `Suite possible : ${sanFr(moves[k - 1].san)}.${k === moves.length ? ' Fin de la variante.' : ''}`;
     choices = choicesHtml(m);
+    if (k < moves.length) keys = keysHtml([['next', 'coup suivant']]);
     if (k < moves.length) buttons.push(['step', 'Coup suivant']);
     buttons.push(['back', 'Revenir à la partie']);
   } else if (S.thinking) {
@@ -129,12 +147,13 @@ function renderCoach(m) {
       buttons.push(['best', 'Voir le meilleur coup'], ['retry', 'Réessayer']);
       if (nextBad() > 0) buttons.push(['key', 'Faute suivante']);
     }
+    if (S.retry === null && BAD.has(m.cls)) keys = keysHtml([['best', 'meilleur coup'], ...(m.reply?.length ? [['reply', 'réponse adverse']] : [])]);
     if (S.retry === null && !m.isBest && !['book', 'forced'].includes(m.cls)) choices = choicesHtml(m);
     else if (S.retry === null && ev.lines[0].pv.length) line = `Suite : ${lineToText(fen, ev.lines[0].pv)}`;
   }
   const score = !S.thinking && S.retry === null && ev ? formatScore(S.pv?.score ?? m?.score ?? whiteScore(ev, fen)) : '';
   $('coach').innerHTML = `${icon || '<span></span>'}<strong>${esc(title)}</strong><span class="score">${score}</span>`
-    + `<p>${esc(text)}</p>` + (line ? `<p class="line">${esc(line)}</p>` : '') + choices
+    + `<p>${esc(text)}</p>` + keys + (line ? `<p class="line">${esc(line)}</p>` : '') + choices
     + (buttons.length ? `<div class="row">${buttons.map(([a, t]) => `<button data-act="${a}">${t}</button>`).join('')}</div>` : '');
 }
 
@@ -220,7 +239,9 @@ function renderReport() {
     `<tr><th>${badge(k, c.mark)}${c.label}</th>${cell('w', k, w.counts[k])}${cell('b', k, b.counts[k])}</tr>`).join('') + '</tbody>';
   $('phases').innerHTML = head + '<tbody>' + [['open', 'Ouverture'], ['mid', 'Milieu de partie'], ['end', 'Finale']].map(([k, t]) =>
     `<tr><th>${t}</th><td>${pct(w.phases[k])}</td><td>${pct(b.phases[k])}</td></tr>`).join('') + '</tbody>';
+  $('graph').classList.add('fresh');
   $('report').hidden = false;
+  $('keep').hidden = false; renderKeep();
 }
 
 function renderHeader() {
@@ -300,7 +321,7 @@ addEventListener('pagehide', hush);
 if (canSpeak) onVoices(list => {
   const saved = store.get('voicename', '');
   $('voicepick').innerHTML = list.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name.replace(/^Microsoft /, ''))}</option>`).join('');
-  $('voicepick').hidden = list.length < 2;
+  $('voiceset').hidden = !list.length;
   if (list.some(v => v.voiceURI === saved)) $('voicepick').value = saved;
   useVoice($('voicepick').value);
 });
@@ -318,10 +339,10 @@ async function open(record, { ply = 0, save = true, level = $('depth').value, pr
   const game = parseGame(record.pgn);
   stopAll(); setAuto(false); V.said = '';
   const run = S.openRun = ++S.run;
-  Object.assign(S, { game, evals: record.evals || [], report: null, ply: 0, line: [], pv: null, retry: null, thinking: false, busy: !record.evals });
+  Object.assign(S, { game, pgn: record.pgn, evals: record.evals || [], report: null, ply: 0, line: [], pv: null, retry: null, thinking: false, busy: !record.evals });
   board.flipped = myColor() === 'b';
   showError('');
-  $('report').hidden = true;
+  $('report').hidden = $('keep').hidden = true;
   $('progress').hidden = Boolean(record.evals);
   renderHeader(); render();
 
@@ -362,6 +383,7 @@ async function open(record, { ply = 0, save = true, level = $('depth').value, pr
   }
   if (save) saveLevel();
   renderHeader(); renderReport(); goto(ply);
+  if (!prefix) maybeTour();
 }
 
 // Coup joué librement sur l'échiquier : on l'évalue comme un coup de la partie.
@@ -422,7 +444,8 @@ $('next').onclick = forward;
 $('last').onclick = () => goto(Infinity);
 $('flip').onclick = () => { board.flipped = !board.flipped; render(); };
 addEventListener('keydown', e => {
-  if (!S.game || !$('home').hidden || $('dialog').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
+  if (e.key === 'Escape' && step >= 0) { endTour(); return; }
+  if (!S.game || step >= 0 || !$('home').hidden || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
   const k = { ArrowLeft: back, ArrowRight: forward, Home: () => goto(0), End: () => goto(Infinity), f: $('flip').onclick }[e.key];
   if (k) { e.preventDefault(); k(); }
 });
@@ -441,12 +464,13 @@ $('cancel').onclick = () => { stopAll(); S.busy = false; $('progress').hidden = 
 
 /* ---------- Choix de la partie ---------- */
 
-const TABS = ['site', 'pgn', 'saved'];
+const TABS = ['site', 'pgn', 'lib', 'saved'];
 function tab(name) {
   for (const t of TABS) {
     $('tab-' + t).setAttribute('aria-selected', t === name);
     $('pane-' + t).hidden = t !== name;
   }
+  if (name === 'lib') renderLib();
   if (name === 'saved') {
     const list = store.get('games', []);
     $('saved').innerHTML = list.map((g, i) => `<li><button data-i="${i}"><span></span><span>${esc(g.label)}</span><span></span><em>Analysée le ${new Date(g.at).toLocaleDateString('fr-FR')}</em></button></li>`).join('')
@@ -600,9 +624,123 @@ async function openWanted() {
   }
 }
 
+/* ---------- Parties enregistrées ---------- */
+
+const CATS = ['Mes meilleures parties', 'À revoir', 'Ouvertures', 'Finales'];
+let libCat = '';
+const library = () => store.get('library', []);
+const kept = () => S.game && library().find(g => g.key === gameKey(S.game));
+function renderKeep() {
+  const on = Boolean(kept());
+  $('keep').textContent = on ? '★ Enregistrée' : '☆ Enregistrer';
+  $('keep').classList.toggle('on', on);
+}
+$('keep').onclick = () => {
+  const g = kept(), all = [...new Set([...CATS, ...library().map(x => x.cat)])], sel = g?.cat ?? CATS[0];
+  $('cats').innerHTML = '<legend>Catégorie</legend>' + all.map(c => `<label><input type="radio" name="cat" value="${esc(c)}"${c === sel ? ' checked' : ''}>${esc(c)}</label>`).join('');
+  $('newcat').value = ''; $('note').value = g?.note ?? ''; $('keepmsg').textContent = '';
+  $('unkeep').hidden = !g;
+  $('keepdlg').showModal();
+};
+$('keepform').onsubmit = e => {
+  e.preventDefault();
+  const c = myColor(), key = gameKey(S.game), old = kept();
+  const game = {
+    key, pgn: S.pgn, evals: S.evals, label: `${nameOf('w')} – ${nameOf('b')}`, note: $('note').value.trim(),
+    cat: $('newcat').value.trim() || $('cats').querySelector(':checked').value,
+    acc: c ? S.report[c].accuracy : null, at: old?.at ?? Date.now(),
+  };
+  if (!store.set('library', [game, ...library().filter(g => g.key !== key)])) {
+    $('keepmsg').textContent = 'Il n’y a plus de place dans le navigateur. Téléchargez vos parties, puis retirez-en quelques-unes.';
+    return;
+  }
+  $('keepdlg').close(); renderKeep();
+};
+$('unkeep').onclick = () => {
+  store.set('library', library().filter(g => g.key !== gameKey(S.game)));
+  $('keepdlg').close(); renderKeep();
+};
+function shownLib() {
+  const list = library().filter(g => !libCat || g.cat === libCat);
+  return $('libsort').value === 'acc' ? list.sort((x, y) => (y.acc ?? -1) - (x.acc ?? -1)) : list.sort((x, y) => y.at - x.at);
+}
+function renderLib() {
+  const cats = [...new Set(library().map(g => g.cat))];
+  if (!cats.includes(libCat)) libCat = '';
+  $('libcat').innerHTML = `<option value="">Toutes les catégories</option>` + cats.map(c => `<option${c === libCat ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  $('lib').innerHTML = shownLib().map(g => `<li><button data-key="${esc(g.key)}"><span></span><span>${esc(g.label)}</span><span>${g.acc == null ? '' : g.acc.toFixed(1).replace('.', ',') + ' %'}</span><em>${esc(g.cat)}, ${new Date(g.at).toLocaleDateString('fr-FR')}</em>${g.note ? `<em class="note">${esc(g.note)}</em>` : ''}</button></li>`).join('')
+    || '<li class="hint">Ouvrez une partie, puis cliquez sur « Enregistrer » pour la garder ici.</li>';
+  $('export').hidden = online || !library().length;
+}
+$('libcat').onchange = e => { libCat = e.target.value; renderLib(); };
+$('libsort').onchange = renderLib;
+$('lib').onclick = e => {
+  const g = library().find(x => x.key === e.target.closest('button')?.dataset.key);
+  if (g) launch({ pgn: g.pgn, evals: g.evals }, err => showError(pgnError(err)));
+};
+$('export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([shownLib().map(g => g.pgn.trim()).join('\n\n\n') + '\n'], { type: 'application/x-chess-pgn' }));
+  a.download = 'pabchess.pgn'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ---------- Réglages et guide ---------- */
+
+for (const d of document.querySelectorAll('dialog')) {
+  d.querySelector('.x')?.addEventListener('click', () => d.close());
+  if (d.id !== 'dialog') d.addEventListener('click', e => { if (e.target === d) d.close(); });
+}
+$('settings').onclick = () => $('setdlg').showModal();
+for (const id of ['arrows', 'motion']) {
+  $(id).checked = store.get(id, true);
+  $(id).onchange = () => { store.set(id, $(id).checked); document.body.classList.toggle('still', still()); if (S.game) render(); };
+}
+document.body.classList.toggle('still', still());
+
+const STEPS = [
+  ['nav', 'Parcourez la partie', 'Avancez coup par coup avec ces boutons, ou avec les flèches du clavier.'],
+  ['boardrow', 'Lisez les flèches', 'Sur une faute, la flèche verte montre le meilleur coup, la rouge la réponse adverse. Vous pouvez aussi jouer vos propres coups.'],
+  ['coach', 'Comprenez chaque coup', 'Le commentaire, les meilleurs coups possibles, et un bouton pour réessayer.'],
+  ['voicebox', 'Écoutez l’analyse', '« Lecture commentée » fait défiler toute la partie à voix haute.'],
+  ['graph', 'Repérez les moments clés', 'Chaque point est un coup marquant. Cliquez sur la courbe pour y aller.'],
+  ['keep', 'Gardez vos meilleures parties', 'Enregistrez une partie dans une catégorie, avec une note.'],
+];
+let step = -1;
+function maybeTour() {
+  if (!store.get('guide', false) && $('home').hidden && S.report && !$('dialog').open && step < 0) startTour();
+}
+function startTour() { setAuto(false); step = 0; $('tour').hidden = false; showStep(); $('tournext').focus({ preventScroll: true }); }
+function endTour() { step = -1; $('tour').hidden = true; store.set('guide', true); }
+function showStep() {
+  const [id, title, text] = STEPS[step];
+  if ($(id).hidden) return nextStep();
+  $('tourtitle').textContent = title; $('tourtext').textContent = text;
+  $('tournext').textContent = step === STEPS.length - 1 ? 'Terminer' : 'Suivant';
+  $('tourend').hidden = step === STEPS.length - 1;
+  $(id).scrollIntoView({ block: 'center' });
+  placeStep();
+}
+function placeStep() {
+  if (step < 0) return;
+  const r = $(STEPS[step][0]).getBoundingClientRect(), b = $('bubble'), pad = 6;
+  Object.assign($('spot').style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px' });
+  const h = b.offsetHeight, w = b.offsetWidth, below = r.bottom + 22 + h < innerHeight, above = r.top - 22 - h > 0;
+  const top = below ? r.bottom + 22 : above ? r.top - 22 - h : innerHeight - h - 16;
+  const mid = r.left + r.width / 2, left = Math.max(16, Math.min(innerWidth - w - 16, mid - w / 2));
+  b.classList.toggle('up', !below && above);
+  Object.assign(b.style, { left: left + 'px', top: top + 'px' });
+  b.style.setProperty('--x', Math.max(16, Math.min(w - 34, mid - left - 9)) + 'px');
+}
+const nextStep = () => { if (++step >= STEPS.length) endTour(); else showStep(); };
+$('tournext').onclick = nextStep;
+$('tourend').onclick = endTour;
+$('guide').onclick = () => { $('setdlg').close(); startTour(); };
+addEventListener('resize', placeStep);
+addEventListener('scroll', placeStep, { passive: true });
+
 /* ---------- Accueil ---------- */
 
-const online = Boolean(window.claude); // version hébergée sur Claude : pas d'accès à chess.com
 function showHome() {
   setAuto(false); hush(); V.said = '';
   const user = store.get('user', ''), list = store.get('games', []);
@@ -615,6 +753,10 @@ function showHome() {
   const done = new Set(list.map(g => g.pgn));
   $('homelast').hidden = $('homemine').hidden = !mine.length;
   $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
+  const cats = new Map();
+  for (const g of library()) cats.set(g.cat, (cats.get(g.cat) || 0) + 1);
+  $('homecats').hidden = !cats.size;
+  $('homecatlist').innerHTML = [...cats].map(([c, n]) => `<button data-cat="${esc(c)}">${esc(c)} (${n})</button>`).join('');
   $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
   $('home').hidden = false; document.querySelector('main').hidden = true;
@@ -625,6 +767,7 @@ function hideHome() {
   if ($('home').hidden) return;
   $('home').hidden = true; document.querySelector('main').hidden = false;
   if (S.game) render();
+  maybeTour();
 }
 const pick = name => { tab(name); $('dialog').showModal(); };
 $('brand').onclick = () => { showHome(); scrollTo(0, 0); };
@@ -634,6 +777,7 @@ $('homeform').onsubmit = e => {
   if (user) link(user);
 };
 $('homegames').onclick = () => { tab('site'); $('new').onclick(); };
+$('homecatlist').onclick = e => { const c = e.target.closest('button')?.dataset.cat; if (c) { libCat = c; pick('lib'); } };
 $('homepgn').onclick = () => pick('pgn');
 $('homelast').onclick = () => openFound(0, err => { $('homemsg').textContent = pgnError(err); });
 $('homefound').onclick = e => {
@@ -648,7 +792,7 @@ $('homelist').onclick = e => {
 // Si on ferme la fenêtre après avoir lié son compte, l'accueil doit en tenir compte.
 $('dialog').addEventListener('close', () => { if (!$('home').hidden) showHome(); });
 $('homeboard').innerHTML = ['bk', '', 'br', '', '', '', 'bp', '', 'wq', 'bp', '', '', 'wn', '', '', 'wp', '', '', 'bb', '', '', 'wk', '', 'wr', '']
-  .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}"></div>` : ''}</div>`).join('');
+  .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}" style="--i:${i % 7}"></div>` : ''}</div>`).join('');
 if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */

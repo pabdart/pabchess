@@ -13,11 +13,40 @@ export class Board {
     el.addEventListener('pointercancel', () => this.render());
   }
 
-  // view : { fen, from, to, cls, mark, arrow, live }
-  show(view) { this.view = view; this.sel = this.held = null; this.render(); }
+  // view : { fen, from, to, cls, mark, arrows: [{ uci, color }], live, animate }
+  show(view) {
+    const before = this.view?.fen, fresh = before !== view.fen;
+    this.view = view; this.sel = this.held = null;
+    this.render(fresh && view.animate);
+    if (fresh && before && view.animate && !this.dropped) this.slide(before);
+    this.dropped = false;
+  }
 
-  render() {
-    const { fen, from, to, cls, mark, arrow, live } = this.view;
+  // Fait glisser les pièces depuis leur case précédente. Sans effet si la position change trop.
+  slide(before) {
+    const old = new Chess(before), left = [], came = [];
+    for (const el of this.el.querySelectorAll('.sq')) {
+      const sq = el.dataset.sq, a = old.get(sq), b = this.game.get(sq);
+      const ka = a && a.color + a.type, kb = b && b.color + b.type;
+      if (ka === kb) continue;
+      if (ka) left.push({ sq, k: ka });
+      if (kb) came.push({ sq, k: kb, el });
+    }
+    if (came.length > 2 || left.length > 4) return;
+    for (const c of came) {
+      // Une promotion glisse depuis la case du pion.
+      const o = left.find(l => l.k === c.k) || left.find(l => l.k === c.k[0] + 'p' && l.sq !== c.sq);
+      const piece = c.el.querySelector('.pc');
+      if (!o || !piece.animate) continue;
+      const [x1, y1] = this.at(o.sq), [x2, y2] = this.at(c.sq);
+      Object.assign(c.el.style, { overflow: 'visible', zIndex: 4 });
+      piece.animate([{ transform: `translate(${(x1 - x2) * 100}%,${(y1 - y2) * 100}%)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' })
+        .onfinish = () => Object.assign(c.el.style, { overflow: '', zIndex: '' });
+    }
+  }
+
+  render(fresh = false) {
+    const { fen, from, to, cls, mark, arrows = [], live } = this.view;
     const g = this.game = new Chess(fen);
     const targets = new Map(this.sel ? g.moves({ square: this.sel, verbose: true }).map(m => [m.to, m]) : []);
     let html = '';
@@ -30,18 +59,21 @@ export class Board {
         + (i % 8 === 0 ? `<small class="r">${rank + 1}</small>` : '') + (i > 55 ? `<small class="f">${'abcdefgh'[file]}</small>` : '')
         + (p ? `<div class="pc ${p.color}${p.type}"></div>` : '') + (cls && sq === to ? badge(cls, mark) : '') + '</div>';
     }
-    this.el.innerHTML = html + (arrow ? this.arrow(arrow) : '');
+    this.el.innerHTML = html + (arrows.length ? `<svg viewBox="0 0 8 8">${arrows.map(a => this.arrow(a)).join('')}</svg>` : '');
+    this.el.classList.toggle('fresh', Boolean(fresh));
     this.el.classList.toggle('live', Boolean(live));
   }
 
-  arrow(uci) {
-    const at = s => {
-      const x = s.charCodeAt(0) - 97, y = 8 - s[1];
-      return this.flipped ? [7.5 - x, 7.5 - y] : [x + 0.5, y + 0.5];
-    };
-    const [x1, y1] = at(uci.slice(0, 2)), [x2, y2] = at(uci.slice(2, 4));
+  // Centre d'une case, en nombre de cases depuis le coin haut gauche affiché.
+  at(s) {
+    const x = s.charCodeAt(0) - 97, y = 8 - s[1];
+    return this.flipped ? [7.5 - x, 7.5 - y] : [x + 0.5, y + 0.5];
+  }
+
+  arrow({ uci, color }) {
+    const [x1, y1] = this.at(uci.slice(0, 2)), [x2, y2] = this.at(uci.slice(2, 4));
     const len = Math.hypot(x2 - x1, y2 - y1), a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
-    return `<svg viewBox="0 0 8 8"><path transform="translate(${x1} ${y1}) rotate(${a})" fill="#45802a" fill-opacity=".85" d="M.25-.09H${len - 0.38}V-.25L${len} 0 ${len - 0.38} .25V.09H.25Z"/></svg>`;
+    return `<path transform="translate(${x1} ${y1}) rotate(${a})" fill="${color}" fill-opacity=".85" d="M.25-.09H${len - 0.38}V-.25L${len} 0 ${len - 0.38} .25V.09H.25Z"/>`;
   }
 
   squareAt(e) { return document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq')?.dataset.sq; }
@@ -72,7 +104,11 @@ export class Board {
     if (!this.held) return;
     this.held = null;
     const sq = this.squareAt(e);
-    if (sq && sq !== this.sel && this.try(this.sel, sq)) return;
+    if (sq && sq !== this.sel) {
+      this.dropped = true; // déjà amenée à la main : pas d'animation
+      if (this.try(this.sel, sq)) return;
+      this.dropped = false;
+    }
     if (sq === this.sel && this.again) this.sel = null;
     this.render();
   }
