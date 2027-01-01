@@ -30,7 +30,7 @@ L'application est un site statique : elle fonctionne aussi sur GitHub Pages ou t
 - **Brillant, très bon, occasion manquée** : règles de ce projet, inspirées des descriptions de chess.com (sacrifice correct, seul bon coup, faute adverse non exploitée).
 - **Précision** : formule publique de Lichess ; celle de chess.com n'est pas publiée.
 
-- **Niveau Elo** : indice fondé sur les pertes de points attendus (début de partie et positions encore disputées) et sur la longueur de la théorie suivie. Calibré sur 736 parties Lichess classées de 5 minutes ou plus (1 472 joueurs, de 800 à 2400), analysées à la profondeur 12 ; données : [TidyTuesday, 2024-10-01](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-10-01). En validation croisée, l'indice d'une partie a une corrélation de 0,64 avec l'Elo réel : une seule partie donne un ordre de grandeur, plusieurs parties affinent.
+- **Niveau Elo** : indice fondé sur les pertes de points attendus (début de partie et positions encore disputées) et sur la longueur de la théorie suivie. Calibré sur 736 parties Lichess classées de 5 minutes ou plus (1 472 joueurs, de 800 à 2400), analysées à la profondeur 12 ; données : [TidyTuesday, 2024-10-01](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-10-01). En validation croisée, l'indice d'une partie a une corrélation de 0,64 avec l'Elo réel : une seule partie donne un ordre de grandeur, plusieurs parties affinent. Quand le PGN contient le classement du joueur, l'estimation part de ce classement et reste sur la même échelle ; l'écart entre chess.com et Lichess est une approximation.
 
 ## La mettre en ligne
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from '../vendor/chess.js';
-import { classify, explain, formatScore, gameAccuracy, estimateElo, expandLine, isSacrifice, judgeMove, lineToText, moveAccuracy, negate, parseGame, sanFr, sanSpoken, skillIndex, terminalScore, winProb } from '../js/analysis.js';
+import { classify, explain, formatScore, gameAccuracy, estimateElo, expandLine, isSacrifice, judgeMove, lineToText, moveAccuracy, negate, parseGame, ratingOf, sanFr, sanSpoken, skillIndex, terminalScore, winProb } from '../js/analysis.js';
 
 const play = (fen, san) => { const m = new Chess(fen).move(san); return { ...m, uci: m.lan }; };
 const base = { move: { to: 'e4' }, legalCount: 30, isBook: false, isBest: false, loss: 0, before: 0.5, after: 0.5, second: 0.5, prev: null, sacrifice: false, winsMaterial: false };
@@ -89,6 +89,19 @@ test('niveau Elo', () => {
   const one = estimateElo([weak]), ten = estimateElo(Array(10).fill(weak));
   assert.ok(ten.high - ten.low < one.high - one.low);
   assert.ok(ten.elo < one.elo);
+});
+
+test('niveau Elo à partir du classement', () => {
+  const h = { Site: 'Chess.com', WhiteElo: '1000', BlackElo: '?' };
+  assert.deepEqual(ratingOf(h, 'w'), { value: 1000, site: 'chess.com' });
+  assert.equal(ratingOf(h, 'b'), null);
+  assert.equal(ratingOf({ WhiteElo: '1000' }, 'w'), null);
+  // Une partie typique de ce niveau (1000 chess.com, environ 1300 Lichess) ne change rien.
+  const typical = 977 + 0.412 * 1300;
+  assert.equal(estimateElo([typical], ratingOf(h, 'w')).elo, 1000);
+  assert.ok(estimateElo([typical + 300], ratingOf(h, 'w')).elo > 1000);
+  assert.ok(estimateElo([typical - 300], ratingOf(h, 'w')).elo < 1000);
+  assert.equal(estimateElo([typical], ratingOf(h, 'w')).scale, 'chess.com');
 });
 
 test('variante du moteur : s’arrête au premier coup illégal', () => {

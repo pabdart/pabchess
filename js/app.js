@@ -1,8 +1,8 @@
 import { Chess } from '../vendor/chess.js';
-import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, sanFr, sanSpoken, terminalScore, winProb } from './analysis.js';
+import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, ratingOf, sanFr, sanSpoken, terminalScore, winProb } from './analysis.js';
 import { analyseAll, stopAll } from './engine.js';
 import { findGame, profile, recentGames } from './chesscom.js';
-import { canSpeak, hush, say } from './voice.js';
+import { canSpeak, hush, onVoices, say, useVoice } from './voice.js';
 import { Board, badge } from './board.js';
 
 const $ = id => document.getElementById(id);
@@ -143,9 +143,9 @@ const choicesHtml = m => `<ul class="choices" aria-label="Meilleurs coups">${m.c
   return `<li><button data-line="${i}"${S.pv?.n === i ? ' aria-current="true"' : ''}><b>${formatScore(c.score)}</b><span>${esc(sanFr(first.san))}</span><em>${esc(rest.length ? lineToText(first.after, c.pv.slice(1)) : '')}</em></button></li>`;
 }).join('')}</ul>`;
 
-function eloHtml(index) {
-  const e = index === null ? null : estimateElo([index]);
-  return e ? `<span class="elo">Niveau <strong>≈ ${e.elo}</strong><br>entre ${e.low} et ${e.high}</span>` : '';
+function eloHtml(index, color) {
+  const e = index === null ? null : estimateElo([index], ratingOf(S.game.headers, color));
+  return e ? `<span class="elo">Niveau joué <strong>≈ ${e.elo}</strong><br>entre ${e.low} et ${e.high}</span>` : '';
 }
 
 // Niveau du joueur lié, sur ses 50 dernières parties analysées.
@@ -153,15 +153,21 @@ function saveLevel() {
   const c = myColor(), index = c && S.report[c].index;
   if (!c || index === null) return;
   const key = gameKey(S.game), list = store.get('level', []).filter(g => g.key !== key);
-  store.set('level', [...list, { key, index, user: store.get('user', '').toLowerCase() }].slice(-50));
+  store.set('level', [...list, { key, index, rating: ratingOf(S.game.headers, c), user: store.get('user', '').toLowerCase() }].slice(-50));
 }
 const gameKey = g => g.headers.Link || (g.headers.Date || '') + g.moves.map(m => m.uci).join('');
 function renderLevel() {
   const mine = store.get('level', []).filter(g => g.user === store.get('user', '').toLowerCase());
   $('level').hidden = !myColor() || mine.length < 2;
   if ($('level').hidden) return;
-  const e = estimateElo(mine.map(g => g.index));
-  $('level').innerHTML = `Votre niveau sur ${mine.length} parties : <strong>≈ ${e.elo}</strong><br><span class="hint">Entre ${e.low} et ${e.high}, échelle Lichess. Sur chess.com, le même niveau correspond souvent à un nombre plus bas.</span>`;
+  const known = mine.filter(g => g.rating?.site === 'chess.com').map(g => g.rating.value);
+  const avg = known.length ? { value: known.reduce((x, y) => x + y, 0) / known.length, site: 'chess.com' } : null;
+  const e = estimateElo(mine.map(g => g.index), avg);
+  const diff = avg && e.elo - avg.value;
+  const verdict = !avg ? '' : Math.abs(diff) < 75 ? ' Vous jouez à peu près à votre classement.'
+    : diff > 0 ? ' Vos coups valent un peu mieux que votre classement.' : ' Vos coups sont un peu en dessous de votre classement.';
+  $('level').innerHTML = `Votre niveau sur ${mine.length} parties : <strong>≈ ${e.elo}</strong><br><span class="hint">Entre ${e.low} et ${e.high}, échelle ${e.scale}.`
+    + (avg ? ` Classement moyen sur ces parties : ${Math.round(avg.value)}.${verdict}` : '') + '</span>';
 }
 
 // Couleur du joueur lié, ou null si ce n'est pas sa partie.
@@ -194,8 +200,9 @@ function renderReport() {
     + moves.map((m, i) => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls)
       ? `<i class="dot" style="--c:var(--${m.cls});left:${(i + 1) / n * 100}%;top:${Math.min(94, Math.max(6, 100 - m.winWhiteAfter * 100))}%"></i>` : '').join('');
   const pct = v => v === null ? '–' : v.toFixed(1).replace('.', ',') + ' %';
-  $('accuracy').innerHTML = [['w', w], ['b', b]].map(([c, s]) => `<div class="${c}"><span>${esc(nameOf(c))}, précision</span><b>${pct(s.accuracy)}</b>${eloHtml(s.index)}</div>`).join('');
+  $('accuracy').innerHTML = [['w', w], ['b', b]].map(([c, s]) => `<div class="${c}"><span>${esc(nameOf(c))}, précision</span><b>${pct(s.accuracy)}</b>${eloHtml(s.index, c)}</div>`).join('');
   $('elonote').textContent = w.index === null && b.index === null ? 'Partie trop courte pour estimer un niveau Elo.'
+    : ratingOf(S.game.headers, 'w') || ratingOf(S.game.headers, 'b') ? 'Niveau estimé d’après les coups, en partant du classement de chaque joueur. Sur une seule partie, c’est un ordre de grandeur.'
     : 'Niveau estimé sur l’échelle Lichess, d’après les coups seuls. Sur une seule partie, c’est un ordre de grandeur.';
   renderLevel();
 
@@ -290,6 +297,17 @@ $('play').onclick = () => {
   goto(S.ply === S.game.moves.length ? 0 : S.ply);
 };
 addEventListener('pagehide', hush);
+if (canSpeak) onVoices(list => {
+  const saved = store.get('voicename', '');
+  $('voicepick').innerHTML = list.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name.replace(/^Microsoft /, ''))}</option>`).join('');
+  $('voicepick').hidden = list.length < 2;
+  if (list.some(v => v.voiceURI === saved)) $('voicepick').value = saved;
+  useVoice($('voicepick').value);
+});
+$('voicepick').onchange = e => {
+  store.set('voicename', e.target.value); useVoice(e.target.value);
+  setAuto(false); say('Bonjour ! Cavalier f3 est un très bon coup.');
+};
 
 /* ---------- Analyse ---------- */
 

@@ -94,14 +94,29 @@ export function skillIndex(moves, color) {
   return 1794 - 3846 * weighted - 3229 * early + 64.5 * book;
 }
 
-// Combine une ou plusieurs parties. Peu de parties : l'estimation reste proche de la moyenne.
-export function estimateElo(indexes) {
+// Écart approximatif entre les deux sites : Lichess affiche environ 300 points de plus
+// vers 1000, et l'écart se referme vers 2500 (ordres de grandeur relevés par la communauté).
+const lichessGap = r => 300 * Math.min(1, Math.max(0, (2500 - r) / 1500));
+
+// Classement affiché dans le PGN, et site d'où il vient. null s'il est absent.
+export function ratingOf(headers, color) {
+  const value = Number(headers[color === 'w' ? 'WhiteElo' : 'BlackElo']);
+  const from = `${headers.Site || ''} ${headers.Link || ''}`;
+  const site = /chess\.com/i.test(from) ? 'chess.com' : /lichess/i.test(from) ? 'Lichess' : null;
+  return value >= 100 && site ? { value, site } : null;
+}
+
+// Combine une ou plusieurs parties. Point de départ : le classement connu du joueur
+// (le résultat est alors sur la même échelle), sinon la moyenne des joueurs Lichess.
+export function estimateElo(indexes, rating = null) {
   if (!indexes.length) return null;
-  const { a, b, s, mean: mu, sd } = ELO;
+  const { a, b, s } = ELO;
+  const gap = rating?.site === 'chess.com' ? lichessGap(rating.value) : 0;
+  const mu = rating ? rating.value + gap : ELO.mean, sd = rating ? 250 : ELO.sd;
   const weight = 1 / sd ** 2 + indexes.length * (b / s) ** 2;
-  const elo = (mu / sd ** 2 + indexes.reduce((t, x) => t + (x - a) * b / s ** 2, 0)) / weight;
-  const margin = Math.hypot(Math.sqrt(1 / weight), ELO_FLOOR), r = v => Math.round(v / 50) * 50;
-  return { elo: r(elo), low: r(elo - margin), high: r(elo + margin) };
+  const elo = (mu / sd ** 2 + indexes.reduce((t, x) => t + (x - a) * b / s ** 2, 0)) / weight - gap;
+  const margin = Math.hypot(Math.sqrt(1 / weight), ELO_FLOOR), r = v => Math.max(100, Math.round(v / 50) * 50);
+  return { elo: r(elo), low: r(elo - margin), high: r(elo + margin), scale: rating?.site ?? 'Lichess' };
 }
 
 /* ---------- Lecture du PGN ---------- */
