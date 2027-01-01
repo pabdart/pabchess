@@ -39,7 +39,7 @@ function goto(ply) {
 
 /* ---------- Affichage ---------- */
 
-const ARROW = { best: '#45802a', reply: '#d9503f', next: '#2f6fb0' };
+const ARROW = { best: '#62a81f', reply: '#f5301f', next: '#2f86e8' };
 const still = () => !store.get('motion', true) || matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Vert : le meilleur coup. Rouge : la réponse adverse qui punit une faute. Bleu : suite d'une variante.
 function arrowsFor(m, cls, showBest) {
@@ -243,7 +243,7 @@ function renderReport() {
   const head = `<thead><tr><th></th><th>${esc(nameOf('w'))}</th><th>${esc(nameOf('b'))}</th></tr></thead>`;
   const cell = (c, k, v) => v ? `<td><button data-c="${c}" data-k="${k}" aria-label="${v} : ${CLASSES[k].label}, ${esc(nameOf(c))}">${v}</button></td>` : '<td class="zero">0</td>';
   $('classes').innerHTML = head + '<tbody>' + Object.entries(CLASSES).map(([k, c]) =>
-    `<tr><th>${badge(k, c.mark)}${c.label}</th>${cell('w', k, w.counts[k])}${cell('b', k, b.counts[k])}</tr>`).join('') + '</tbody>';
+    `<tr style="--c:var(--${k})"><th>${badge(k, c.mark)}${c.label}</th>${cell('w', k, w.counts[k])}${cell('b', k, b.counts[k])}</tr>`).join('') + '</tbody>';
   $('phases').innerHTML = head + '<tbody>' + [['open', 'Ouverture'], ['mid', 'Milieu de partie'], ['end', 'Finale']].map(([k, t]) =>
     `<tr><th>${t}</th><td>${pct(w.phases[k])}</td><td>${pct(b.phases[k])}</td></tr>`).join('') + '</tbody>';
   $('graph').classList.add('fresh');

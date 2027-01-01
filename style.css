@@ -3,8 +3,8 @@
   --line:light-dark(#dcd8ea,#39325a);--fill:light-dark(#f0edf9,#251f41);
   --stage:#2b2350;--accent:light-dark(#5a46b8,#b7a9ff);--onaccent:light-dark(#fff,#17132a);
   --light:#f0d9b5;--dark:#b58863;
-  --brilliant:#14857f;--great:#2f6fb0;--best:#45802a;--excellent:#5b8a35;--good:#6d7a62;--book:#8f6247;--forced:#6e6a80;
-  --inaccuracy:#f0b62a;--mistake:#f08c3a;--miss:#d9503f;--blunder:#b8211e}
+  --brilliant:#1fc2a7;--great:#4d93e6;--best:#77b82e;--excellent:#8cc63f;--good:#86b57a;--book:#cf9a63;--forced:#9297b5;
+  --inaccuracy:#f9c322;--mistake:#ff9838;--miss:#ff6a5e;--blunder:#f5301f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -93,7 +93,7 @@ header .primary{flex:none}
 #subtitle{color:var(--soft);margin-top:4px}
 #progress{margin-bottom:18px}#progress p{display:flex;justify-content:space-between;align-items:center;gap:12px}
 progress{width:100%;height:10px;margin-top:8px;accent-color:var(--accent)}
-#error{background:var(--blunder);color:#fff;padding:12px 14px;border-radius:8px;margin-bottom:18px}
+#error{background:#b8211e;color:#fff;padding:12px 14px;border-radius:8px;margin-bottom:18px}
 
 #coach{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;min-height:176px;align-content:start;background:var(--fill);padding:16px;border-radius:10px}
 #coach .badge{width:32px;height:32px;font-size:16px}
@@ -480,5 +480,16 @@ body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
 [data-colors=orange] #logo span+span{margin:0 0 0 .06em;padding:0 .09em .05em}
 #floats{box-shadow:none!important}
 #mpanel thead th,#mpanel td{white-space:nowrap;overflow:visible;max-width:none;width:auto;text-overflow:clip}
+
+/* ---------- Icônes des coups : couleurs vives, signes blancs bien nets ---------- */
+.badge{color:#fff;text-shadow:0 1px 1.5px #0000006b;box-shadow:inset 0 1px 1px #ffffff73,inset 0 -2px 3px #0000001f;font-weight:900}
+.badge svg{width:64%;height:64%;fill:#fff;stroke:#fff;stroke-width:0;filter:drop-shadow(0 1px 1px #0000005c)}
+.badge .line{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.sq .badge{box-shadow:inset 0 1px 1px #ffffff73,0 2px 6px #0007;font-size:clamp(12px,1.6vw,19px)}
+#coach .badge{width:38px;height:38px;font-size:24px}
+#moves .badge{width:22px;height:22px;font-size:14px}
+#classes th .badge{width:30px;height:30px;font-size:19px}
+#classes td button{font-size:21px;color:color-mix(in oklab,var(--c) 74%,light-dark(#000,#fff))}
+#graph .dot{width:13px;height:13px;margin:-6.5px;border-width:2px}
 @media(prefers-reduced-transparency:reduce){#side,#side.open,#tabs,#find,#results{background:rgb(var(--tint));backdrop-filter:none}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

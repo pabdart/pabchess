@@ -1,8 +1,17 @@
 // Échiquier : affichage, flèche, pastille, coups au clic ou au glisser.
 import { Chess } from '../vendor/chess.js';
 
+// Signes dessinés, plus nets que les caractères ; les autres coups gardent « !! », « ! », « ? »…
+const SIGNS = {
+  best: '<path d="m12 1.8 3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4 1.6 9.4l7.3-.9z"/>',
+  excellent: '<path d="M2 10.5h4.5V21H2zM8 10.5l4-8.5c1.8 0 2.8 1.3 2.5 3L13.9 8.5h5.6c1.6 0 2.7 1.4 2.3 3l-1.7 7.2c-.3 1.4-1.4 2.3-2.8 2.3H8z"/>',
+  good: '<path class="line" d="m4 12.5 5.5 5.5L20 6.5"/>',
+  book: '<path d="M11 5.5C8.5 3.9 5.5 3.5 2 4v14.5c3.5-.4 6.5 0 9 1.5zM13 5.5c2.5-1.6 5.5-2 9-1.5v14.5c-3.5-.4-6.5 0-9 1.5z"/>',
+  forced: '<path class="line" d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>',
+  miss: '<path class="line" d="m5.5 5.5 13 13M18.5 5.5l-13 13"/>',
+};
 export const badge = (cls, mark) =>
-  `<span class="badge" style="--c:var(--${cls})${cls === 'inaccuracy' || cls === 'mistake' ? ';--t:#1d1833' : ''}" aria-hidden="true">${mark}</span>`;
+  `<span class="badge" style="--c:var(--${cls})" aria-hidden="true">${SIGNS[cls] ? `<svg viewBox="0 0 24 24">${SIGNS[cls]}</svg>` : mark}</span>`;
 
 export class Board {
   constructor(el, onMove) {
