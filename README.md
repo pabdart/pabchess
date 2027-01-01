@@ -43,3 +43,11 @@ Dans les réglages du dépôt GitHub : Pages, puis « Deploy from a branch », b
 ## Licences
 
 Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pièces de Colin M. L. Burnett via chessground : GPLv2+. Ouvertures : lichess-org/chess-openings, CC0.
+
+## Jouer
+
+- Contre l'ordinateur : cinq niveaux, avec Stockfish.
+- Contre un ami : chacun a un code, l'envoie à ses amis, et reçoit leurs demandes tant que PabChess est ouvert. Les coups passent directement d'un navigateur à l'autre (WebRTC). Le serveur public de [PeerJS](https://peerjs.com) ne sert qu'à la mise en relation ; un autre serveur peut être indiqué dans `localStorage` (`cr.broker`).
+- Les résultats sont gardés dans le navigateur et échangés entre adversaires pour établir un classement Elo commun. Rien ne les certifie : c'est un classement entre amis.
+
+`vendor/peerjs.min.js` est sous licence MIT (voir `vendor/peerjs.LICENSE`).

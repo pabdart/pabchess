@@ -76,7 +76,7 @@ export class Board {
     return `<path transform="translate(${x1} ${y1}) rotate(${a})" fill="${color}" fill-opacity=".85" d="M.25-.09H${len - 0.38}V-.25L${len} 0 ${len - 0.38} .25V.09H.25Z"/>`;
   }
 
-  squareAt(e) { return document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq')?.dataset.sq; }
+  squareAt(e) { const sq = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq'); return this.el.contains(sq) ? sq?.dataset.sq : undefined; }
 
   down(e) {
     if (!this.view?.live || e.button || e.target.closest('#promo')) return;

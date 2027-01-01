@@ -78,3 +78,34 @@ export async function analyseAll(fens, opts, onResult) {
     throw err;
   }
 }
+
+/* Adversaire : du plus faible au plus fort. slip : part de coups joués au hasard. */
+export const BOTS = [
+  { name: 'Débutant', slip: 0.35, skill: 0, go: 'depth 1' },
+  { name: 'Facile', slip: 0.1, skill: 2, go: 'depth 3' },
+  { name: 'Moyen', elo: 1500, go: 'movetime 400' },
+  { name: 'Fort', elo: 2100, go: 'movetime 600' },
+  { name: 'Maximum', skill: 20, go: 'movetime 1200' },
+];
+let bot = null;
+export function stopBot() { bot?.stop(); bot = null; }
+export async function botMove(fen, level, moves) {
+  const b = BOTS[level];
+  if (Math.random() < (b.slip || 0)) return moves[Math.floor(Math.random() * moves.length)];
+  const e = bot ??= new Engine();
+  await e.ready;
+  return new Promise((resolve, reject) => {
+    e.fail = reject;
+    e.listener = line => {
+      if (!line.startsWith('bestmove')) return;
+      e.listener = e.fail = null;
+      resolve(line.split(' ')[1]);
+    };
+    e.send('setoption name MultiPV value 1');
+    e.send(`setoption name UCI_LimitStrength value ${Boolean(b.elo)}`);
+    if (b.elo) e.send(`setoption name UCI_Elo value ${b.elo}`);
+    e.send(`setoption name Skill Level value ${b.skill ?? 20}`);
+    e.send('position fen ' + fen);
+    e.send('go ' + b.go);
+  });
+}

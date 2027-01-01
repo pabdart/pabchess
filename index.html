@@ -106,6 +106,62 @@
   </section>
 </main>
 
+<section id="match" hidden aria-label="Jouer">
+  <div id="mstage">
+    <div class="player" id="mtop"></div>
+    <div id="arenarow"><div id="arena" data-board="marine"></div></div>
+    <div class="player" id="mbottom"></div>
+    <div id="mtools"><button id="mflip">Retourner</button></div>
+  </div>
+  <div id="mpanel">
+    <h1>Jouer</h1>
+    <p id="mnote" role="status"></p>
+    <div id="mcard" hidden>
+      <strong id="mstate" aria-live="polite"></strong><p id="mtext"></p>
+      <div class="row" id="mbuttons"></div>
+      <p id="mmoves"></p>
+    </div>
+    <div id="lobby">
+      <div id="versus" role="group" aria-label="Adversaire"><button id="toai" aria-pressed="true">Contre l’ordinateur</button><button id="tofriend" aria-pressed="false">Contre un ami</button></div>
+      <form id="aiform">
+        <label class="set">Niveau <select id="ailevel"></select></label>
+        <label class="set">Votre couleur <select id="aicolor"><option value="r">Au hasard</option><option value="w">Blancs</option><option value="b">Noirs</option></select></label>
+        <button class="primary">Jouer</button>
+      </form>
+      <div id="friendbox" hidden>
+        <p id="offline">Le jeu entre amis fonctionne dans l’extension PabChess, pas dans cette version en ligne.</p>
+        <form id="connect">
+          <label for="myname">Votre nom de joueur</label>
+          <div class="row"><input id="myname" maxlength="25" required autocomplete="off"><button class="primary">Me connecter</button></div>
+          <p class="hint">Les parties passent directement d’un ordinateur à l’autre : votre adversaire peut voir votre adresse IP, et vos résultats lui sont envoyés pour le classement.</p>
+        </form>
+        <div id="connected" hidden>
+          <p id="netmsg" role="status"></p>
+          <div id="codebox"><span>Votre code <b id="mycode"></b></span><button id="copycode">Copier</button></div>
+          <p class="hint">Envoyez ce code à vos amis. Vous recevez leurs demandes tant que PabChess est ouvert.</p>
+          <form id="friendform">
+            <label class="set">Cadence <select id="ftime"></select></label>
+            <label class="set">Votre couleur <select id="fcolor"><option value="r">Au hasard</option><option value="w">Blancs</option><option value="b">Noirs</option></select></label>
+            <label for="fcode">Code de votre ami</label>
+            <div class="row"><input id="fcode" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="primary">Envoyer la demande</button></div>
+          </form>
+          <div id="waiting" hidden><p id="waittext" role="status"></p><button id="unask">Annuler la demande</button></div>
+          <div id="friendsbox" hidden><h2>Vos amis</h2><ul id="friendlist"></ul></div>
+          <button id="disconnect">Me déconnecter</button>
+        </div>
+      </div>
+    </div>
+    <div id="rankbox" hidden><h2>Classement</h2><div id="rank"></div><p class="hint">Tout le monde part de 1200 points. Il réunit vos parties et celles que vos adversaires ont jouées entre amis.</p></div>
+    <div id="statsbox" hidden><h2>Vos statistiques</h2><div id="stats"></div></div>
+    <div id="pastbox" hidden><h2>Vos parties jouées</h2><ul id="past" class="list"></ul></div>
+  </div>
+</section>
+
+<div id="offer" popover="manual" role="alertdialog" aria-labelledby="offertext" aria-describedby="offerinfo">
+  <p id="offertext"></p><p id="offerinfo"></p>
+  <div class="row"><button id="offeryes">Accepter</button><button id="offerno">Refuser</button></div>
+</div>
+
 <dialog id="dialog" aria-labelledby="dlgtitle">
   <div class="dlghead"><h2 id="dlgtitle">Choisir une partie</h2><button id="close" aria-label="Fermer">✕</button></div>
   <div class="tabs" role="tablist">

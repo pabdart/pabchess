@@ -4,6 +4,7 @@ import { analyseAll, stopAll } from './engine.js';
 import { findGame, profile, recentGames } from './chesscom.js';
 import { canSpeak, hush, onVoices, say, useVoice } from './voice.js';
 import { Board, badge } from './board.js';
+import { setupPlay } from './play.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -14,7 +15,7 @@ const store = {
 };
 
 const online = Boolean(window.claude); // version hébergée sur Claude : pas d'accès à chess.com
-let book = null;
+let book = null, page = 'review', play = null;
 // game, evals, report : partie affichée ; ply : nombre de coups joués ;
 // pv : variante du moteur montrée sur l'échiquier ({ moves, k, n, score }) ;
 // line : coups joués librement à partir de ply ; retry : indice du coup à améliorer.
@@ -191,7 +192,7 @@ function renderLevel() {
 
 // Couleur du joueur lié, ou null si ce n'est pas sa partie.
 function myColor() {
-  const me = store.get('user', '').toLowerCase(), h = S.game.headers;
+  const h = S.game.headers, name = h.Site === 'PabChess' ? store.get('name', '') || store.get('user', '') || 'Moi' : store.get('user', ''), me = name.toLowerCase();
   return !me ? null : (h.White || '').toLowerCase() === me ? 'w' : (h.Black || '').toLowerCase() === me ? 'b' : null;
 }
 // Prochaine faute après la position courante (les siennes seulement, si on le connaît). 0 : aucune.
@@ -276,7 +277,7 @@ function spokenText(m) {
 }
 
 function narrate(m) {
-  if (!$('home').hidden || S.thinking || S.busy || !(V.on || V.auto)) return;
+  if (page !== 'review' || S.thinking || S.busy || !(V.on || V.auto)) return;
   const text = spokenText(m), key = fenNow() + text;
   if (key === V.said) return; // même position réaffichée (échiquier retourné, par exemple)
   V.said = key;
@@ -445,7 +446,7 @@ $('last').onclick = () => goto(Infinity);
 $('flip').onclick = () => { board.flipped = !board.flipped; render(); };
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && step >= 0) { endTour(); return; }
-  if (!S.game || step >= 0 || !$('home').hidden || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
+  if (!S.game || step >= 0 || page !== 'review' || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
   const k = { ArrowLeft: back, ArrowRight: forward, Home: () => goto(0), End: () => goto(Infinity), f: $('flip').onclick }[e.key];
   if (k) { e.preventDefault(); k(); }
 });
@@ -491,7 +492,15 @@ function pgnError(err) {
     : /^Aucun coup/.test(err.message) ? err.message : 'Seules les parties d’échecs classiques sont prises en charge.';
   return `Ce PGN n’est pas lisible. ${why}`;
 }
+// Pas d'analyse pendant une partie contre un ami.
+function fairPlay() {
+  if (!play?.versusFriend()) return false;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  showPlay(); $('mnote').textContent = 'L’analyse sera disponible à la fin de votre partie.';
+  return true;
+}
 function launch(record, onError) {
+  if (fairPlay()) return;
   try { parseGame(record.pgn); } catch (err) { onError(err); return; }
   $('dialog').close(); hideHome();
   open(record).catch(err => showError(err.message));
@@ -581,6 +590,7 @@ $('account').onclick = e => {
 };
 // Analyse rapide des dernières parties, l'une après l'autre. S'arrête si on annule ou change de partie.
 $('batch').onclick = async () => {
+  if (fairPlay()) return;
   hideHome();
   const games = found.slice(0, 10).filter(g => { try { return parseGame(g.pgn); } catch { return false; } });
   const done = new Set(store.get('level', []).map(g => g.key));
@@ -697,6 +707,7 @@ const ICONS = {
   opening: '<path d="M12 6.500C10 5 6.5 4.5 3 5v13.500c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.500V5c-3.5-.5-7 0-9 1.500zM12 6.500V20"/>',
   ending: '<path d="M5 21V4M5 4h14l-3.5 4.500L19 13H5"/>',
   folder: '<path d="M3 6h6l2 2.500h10V19H3z"/>',
+  play: '<circle cx="12" cy="6.5" r="3.5"/><path d="M9 10h6M10.5 10c0 4-1.5 6-3.500 8h10c-2-2-3.500-4-3.500-8M5.500 21h13"/>',
   chart: '<path d="M3 20h18M4 15l5-6 4 4 7-9"/><circle cx="20" cy="4" r="1.5" fill="currentColor"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.500v3M12 18.500v3M2.5 12h3M18.5 12h3M5.3 5.300l2.1 2.100M16.6 16.600l2.1 2.100M5.3 18.700l2.1-2.100M16.6 7.400l2.1-2.1"/>',
 };
@@ -720,7 +731,7 @@ $('side').onclick = e => {
 
 /* ---------- Barre du bas ---------- */
 
-const TABBAR = [['home', 'home', 'Accueil'], ['review', 'chart', 'Analyse'], online ? ['paste', 'paste', 'PGN'] : ['games', 'games', 'chess.com'], ['lib', 'folder', 'Mes parties'], ['settings', 'gear', 'Réglages']];
+const TABBAR = [['home', 'home', 'Accueil'], ['play', 'play', 'Jouer'], ['review', 'chart', 'Analyse'], ['lib', 'folder', 'Parties'], ['settings', 'gear', 'Réglages']];
 $('tabs').insertAdjacentHTML('beforeend', TABBAR.map(([act, icon, name]) => `<button data-act="${act}" class="${icon}" aria-label="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${name}</span></button>`).join(''));
 function lensTo(b) {
   const l = $('lens'), from = parseFloat(l.dataset.x ?? b.offsetLeft), far = Math.abs(b.offsetLeft - from);
@@ -728,8 +739,9 @@ function lensTo(b) {
   l.style.width = b.offsetWidth + 'px'; l.style.translate = `${b.offsetLeft}px 0`;
   if (far > 2 && !still()) l.animate([{ transform: 'none' }, { transform: `scale(${1 + Math.min(0.4, far / 300)},.86)`, offset: 0.25 }, { transform: 'scale(.95,1.04)', offset: 0.6 }, { transform: 'none' }], { duration: 560, easing: 'ease-out' });
 }
-const activeTab = () => $('tabs').querySelector(`[data-act=${$('home').hidden ? 'review' : 'home'}]`);
+const activeTab = () => $('tabs').querySelector(`[data-act=${page}]`);
 function renderTabs() {
+  play?.active() && $('tabs').querySelector('[data-act=play]').classList.toggle('dot', play.myTurn() && page !== 'play');
   for (const b of $('tabs').querySelectorAll('button')) b === activeTab() ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   lensTo(activeTab());
 }
@@ -743,9 +755,8 @@ $('tabs').onclick = e => {
   const searching = $('dock').classList.contains('search');
   closeFind(); setAuto(false);
   if (act === 'home') { if (!searching || $('home').hidden) $('brand').onclick(); }
-  else if (act === 'review') hideHome();
-  else if (act === 'games') pick('site');
-  else if (act === 'paste') pick('pgn');
+  else if (act === 'play') showPlay();
+  else if (act === 'review') { if (!fairPlay()) hideHome(); }
   else if (act === 'lib') { libCat = ''; pick('lib'); }
   else $('settings').onclick();
 };
@@ -844,7 +855,7 @@ const STEPS = [
 ];
 let step = -1;
 function maybeTour() {
-  if (!store.get('guide', false) && $('home').hidden && S.report && !$('dialog').open && step < 0) startTour();
+  if (!store.get('guide', false) && page === 'review' && S.report && !$('dialog').open && step < 0) startTour();
 }
 function startTour() { setAuto(false); step = 0; $('tour').hidden = false; showStep(); $('tournext').focus({ preventScroll: true }); }
 function endTour() { step = -1; $('tour').hidden = true; store.set('guide', true); }
@@ -877,6 +888,11 @@ addEventListener('scroll', placeStep, { passive: true });
 
 /* ---------- Accueil ---------- */
 
+function setPage(p) {
+  page = p;
+  $('home').hidden = p !== 'home'; document.querySelector('main').hidden = p !== 'review'; $('match').hidden = p !== 'play';
+  renderSide();
+}
 function showHome() {
   setAuto(false); hush(); V.said = '';
   const user = store.get('user', ''), list = store.get('games', []);
@@ -891,13 +907,13 @@ function showHome() {
   $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
   $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
-  $('home').hidden = false; document.querySelector('main').hidden = true; renderSide();
+  setPage('home');
   // Recharge les parties du compte lié, au plus une fois par minute.
   if (!online && user && !loading && Date.now() - loadedAt > 60000) link(user);
 }
 function hideHome() {
-  if ($('home').hidden) return;
-  $('home').hidden = true; document.querySelector('main').hidden = false; renderSide();
+  if (page === 'review') return;
+  setPage('review');
   if (S.game) render();
   maybeTour();
 }
@@ -915,7 +931,7 @@ $('homefound').onclick = e => {
   const b = e.target.closest('button');
   if (b) openFound(+b.dataset.i, err => { $('homemsg').textContent = pgnError(err); });
 };
-$('homeresume').onclick = hideHome;
+$('homeresume').onclick = () => { if (!fairPlay()) hideHome(); };
 $('homelist').onclick = e => {
   const b = e.target.closest('button');
   if (b) { const { pgn, evals } = store.get('games', [])[b.dataset.i]; launch({ pgn, evals }, err => showError(pgnError(err))); }
@@ -924,6 +940,16 @@ $('homelist').onclick = e => {
 $('dialog').addEventListener('close', () => { if (!$('home').hidden) showHome(); });
 $('homeboard').innerHTML = ['bk', '', 'br', '', '', '', 'bp', '', 'wq', 'bp', '', '', 'wn', '', '', 'wp', '', '', 'bb', '', '', 'wk', '', 'wr', '']
   .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}" style="--i:${i % 7}"></div>` : ''}</div>`).join('');
+function showPlay() {
+  setAuto(false); hush(); V.said = '';
+  if (page !== 'play') { setPage('play'); scrollTo(0, 0); }
+  play?.refresh();
+}
+play = setupPlay({
+  store, esc, online, still, showPage: showPlay,
+  analyse: pgn => launch({ pgn, evals: store.get('games', []).find(g => g.pgn === pgn)?.evals }, err => showError(pgnError(err))),
+  changed: () => $('tabs').querySelector('[data-act=play]').classList.toggle('dot', Boolean(play?.myTurn()) && page !== 'play'),
+});
 renderSide();
 if (!wanted) showHome();
 
@@ -932,7 +958,7 @@ if (!wanted) showHome();
 const setColors = c => { $('colors').value = c; document.documentElement.dataset.colors = c; };
 setColors(store.get('colors', 'bleu'));
 $('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
-const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; };
+const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; play.setTheme(t); };
 setTheme(store.get('theme', 'marine'));
 $('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };
 tab(window.claude ? 'pgn' : 'site');
