@@ -950,10 +950,11 @@ function renderMe() {
   $('mecard').hidden = !rows.length;
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const on = play?.active();
-  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Choisissez un niveau, ou envoyez une demande à un ami.';
-  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homefriend').hidden = Boolean(on);
+  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Contre l’ordinateur, contre un ami, ou seul en déplaçant les deux camps.';
+  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
+$('homesolo').onclick = () => play.startSolo();
 $('homefriend').onclick = () => { $('tofriend').onclick(); showPlay(); };
 
 function setPage(p) {

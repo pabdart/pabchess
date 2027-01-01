@@ -28,6 +28,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const results = () => store.get('results', []);
   const friends = () => store.get('friends', []);
   const active = () => Boolean(M && !M.result);
+  const solo = () => M?.kind === 'solo';
+  const mayMove = () => active() && (solo() || M.chess.turn() === M.me);
 
   /* ---------- Partie ---------- */
 
@@ -70,7 +72,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     else { save(); render(); }
   }
   function playMine(uci) {
-    if (!active() || M.chess.turn() !== M.me) return;
+    if (!mayMove()) return;
     runClock();
     if (M.clocks && M.clocks[M.me] <= 0) return tick();
     const n = M.moves.length;
@@ -105,9 +107,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   setInterval(tick, 200);
 
   function pgn() {
-    const c = chessOf(M.moves), d = new Date(M.at), names = { [M.me]: myName(), [other(M.me)]: M.opp.name };
+    const c = chessOf(M.moves), d = new Date(M.at), names = solo() ? { w: 'Blancs', b: 'Noirs' } : { [M.me]: myName(), [other(M.me)]: M.opp.name };
     const h = { Event: 'Partie PabChess', Site: 'PabChess', Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
-      White: names.w, Black: names.b, Result: { w: '1-0', b: '0-1', d: '1/2-1/2' }[M.result.r] };
+      White: names.w, Black: names.b, Result: { w: '1-0', b: '0-1', d: '1/2-1/2' }[M.result?.r] ?? '*' };
     for (const k in h) c.setHeader(k, h[k].replace(/["\\]/g, ''));
     return c.pgn();
   }
@@ -115,7 +117,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (!active()) return;
     M.result = { r, reason };
     stopBot();
-    if (M.moves.length > 1) {
+    if (solo()) M.pgn = pgn();
+    else if (M.moves.length > 1) {
       M.pgn = pgn();
       const me = { p: pid, n: myName() }, opp = { p: M.opp.pid, n: M.opp.name };
       const g = { id: M.id, at: M.at, w: M.me === 'w' ? me : opp, b: M.me === 'w' ? opp : me, r };
@@ -170,7 +173,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       case 'challenge': {
         const p = who(d);
         if (!p || !(d.time in TIMES) || !['w', 'b', 'r'].includes(d.color)) return;
-        if (active() || offer || ask) return void send(conn, { t: 'busy' });
+        if ((active() && !solo()) || offer || ask) return void send(conn, { t: 'busy' });
         openOffer({ conn, ...p, time: d.time, color: d.color });
         break;
       }
@@ -222,7 +225,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   async function challenge(to, name, time, color) {
     note('');
-    if (active()) return note('Terminez d’abord votre partie en cours.');
+    if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
     if (!isCode(to)) return note('Ce code n’est pas valide : il contient 8 lettres ou chiffres.');
     if (to === code) return note('C’est votre propre code. Entrez celui de votre ami.');
     if (ask) return;
@@ -271,7 +274,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   function renderPlayers() {
     const row = c => {
-      const name = M ? (c === M.me ? myName() : M.opp.name) : c === 'w' ? myName() : 'Adversaire';
+      const name = solo() ? (c === 'w' ? 'Blancs' : 'Noirs') : M ? (c === M.me ? myName() : M.opp.name) : c === 'w' ? myName() : 'Adversaire';
       const on = active() && M.chess.turn() === c;
       return `<span class="chip ${c}"></span><b>${esc(name)}</b>${M?.clocks ? `<time class="${on ? 'on' : ''}${M.clocks[c] < 20000 ? ' low' : ''}">${clock(M.clocks[c])}</time>` : on ? '<time class="on">Au trait</time>' : ''}`;
     };
@@ -281,7 +284,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const btn = (act, text, cls = '') => `<button data-act="${act}" class="${cls}">${text}</button>`;
   function render() {
     const c = M?.chess ?? new Chess(), m = c.history({ verbose: true }).at(-1);
-    board.show({ fen: c.fen(), from: m?.from, to: m?.to, live: active() && c.turn() === M.me, animate: !still() });
+    board.show({ fen: c.fen(), from: m?.from, to: m?.to, live: mayMove(), animate: !still() });
     renderPlayers();
     $('mcard').hidden = !M;
     if (M) {
@@ -297,6 +300,11 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
         : (M.sure ? btn('resign', 'Confirmer l’abandon', 'primary') + btn('unsure', 'Continuer') : btn('sure', M.moves.length < 2 ? 'Annuler la partie' : 'Abandonner'))
           + (M.kind === 'friend' && !M.lost && !M.drawFrom && M.moves.length > 1 ? btn('draw', 'Proposer la nulle') : '')
           + (M.lost ? btn('drop', 'Quitter sans résultat') : '');
+      if (solo()) {
+        $('mstate').textContent = !r ? `Aux ${c.turn() === 'w' ? 'Blancs' : 'Noirs'} de jouer` : r.r === 'd' ? 'Partie nulle' : `Les ${r.r === 'w' ? 'Blancs' : 'Noirs'} gagnent !`;
+        $('mcard').className = r ? (r.r === 'd' ? 'draw' : 'win') : '';
+        $('mbuttons').innerHTML = (M.moves.length ? btn('undo', 'Annuler le coup') + btn('analyse', 'Analyser la partie', 'primary') + btn('restart', 'Recommencer') : '') + btn('leave', 'Quitter');
+      }
       const san = c.history().map(sanFr);
       $('mmoves').innerHTML = san.map((s, i) => i % 2 ? `<span>${esc(s)}</span>` : `<i>${i / 2 + 1}.</i><span>${esc(s)}</span>`).join(' ');
       $('mmoves').scrollTop = 1e6;
@@ -305,7 +313,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   }
   function renderLobby() {
     $('lobby').hidden = active();
-    $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend');
+    $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend'); $('tosolo').setAttribute('aria-pressed', opponent === 'solo'); $('solobox').hidden = opponent !== 'solo';
     $('aiform').hidden = opponent !== 'ai'; $('friendbox').hidden = opponent !== 'friend';
     const on = net.state !== 'off';
     $('offline').hidden = !online; $('connect').hidden = online || on; $('connected').hidden = online || !on;
@@ -336,6 +344,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   $('ailevel').innerHTML = BOTS.map((b, i) => `<option value="${i}"${i === store.get('bot', 1) ? ' selected' : ''}>${b.name}</option>`).join('');
   $('ftime').innerHTML = Object.entries(TIMES).map(([k, t]) => `<option value="${k}"${k === '600+0' ? ' selected' : ''}>${t}</option>`).join('');
   $('aiform').onsubmit = e => { e.preventDefault(); note(''); store.set('bot', +$('ailevel').value); startBot(+$('ailevel').value, $('aicolor').value); };
+  const startSolo = () => begin({ id: crypto.randomUUID(), kind: 'solo', me: 'w', opp: { pid: 'seul', name: 'Noirs' }, time: null });
+  $('startsolo').onclick = () => { note(''); startSolo(); };
+  $('tosolo').onclick = () => { opponent = 'solo'; note(''); renderLobby(); };
   $('toai').onclick = () => { opponent = 'ai'; note(''); renderLobby(); };
   $('tofriend').onclick = () => { opponent = 'friend'; note(''); renderLobby(); };
   $('myname').value = myName() === 'Moi' ? '' : myName();
@@ -366,8 +377,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     else if (act === 'drawyes') { send(M.conn, { t: 'end', id: M.id, r: 'd', reason: 'agreed' }); finish('d', 'agreed'); }
     else if (act === 'drawno') { M.drawFrom = null; send(M.conn, { t: 'drawno', id: M.id }); render(); }
     else if (act === 'drop') { M = null; save(); render(); }
-    else if (act === 'analyse') analyse(M.pgn);
-    else if (act === 'leave') { M = null; render(); }
+    else if (act === 'analyse') analyse(M.pgn ?? pgn());
+    else if (act === 'undo' && solo()) { M.moves.pop(); M.chess = chessOf(M.moves); M.result = null; M.pgn = undefined; save(); render(); }
+    else if (act === 'restart') startSolo();
+    else if (act === 'leave') { M = null; save(); render(); }
     else if (act === 'again') {
       if (M.kind === 'ai') startBot(M.level, other(M.me));
       else { opponent = 'friend'; challenge(M.opp.code, M.opp.name, M.timeKey ?? '0', other(M.me)); $('waiting').scrollIntoView({ block: 'center' }); }
@@ -386,5 +399,5 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   } catch { M = null; store.set('live', null); }
   if (!online && (store.get('netplay', false) || M?.kind === 'friend')) goOnline();
   render();
-  return { refresh: render, active, versusFriend: () => active() && M.kind === 'friend', myTurn: () => active() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
+  return { refresh: render, active, versusFriend: () => active() && M.kind === 'friend', startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
 }

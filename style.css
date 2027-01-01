@@ -424,7 +424,7 @@ body:has(#home[hidden]) :is(#tabs,#find){background:linear-gradient(170deg,#ffff
 #versus{display:flex;padding:5px;border-radius:28px;background:var(--fill);margin-bottom:12px}
 #versus button{flex:1;border:0;background:none;padding:0 8px}#versus [aria-pressed=true]{background:var(--accent);color:var(--onaccent)}
 #aiform,#friendform,#connect,#connected,#waiting{display:grid;gap:10px}
-#aiform .primary{min-height:52px;font-size:18px;margin-top:8px}
+#solobox{display:grid;gap:12px}#aiform .primary,#solobox .primary{min-height:52px;font-size:18px;margin-top:8px}
 #mpanel label:not(.set){font-weight:600;margin-top:6px}#mpanel input{border-radius:20px;padding-inline:16px}#mpanel select{border-radius:14px}
 #codebox{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px 12px 20px;border-radius:24px;background:var(--fill)}
 #mycode{display:block;font-size:27px;line-height:1.2;font-weight:800;letter-spacing:.04em;font-variant-numeric:tabular-nums}

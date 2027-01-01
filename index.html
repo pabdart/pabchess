@@ -55,7 +55,7 @@
     </article>
     <article id="playcard">
       <h2>Jouer</h2><p id="playtext"></p>
-      <div class="row"><button id="homebot" class="gold">Contre l’ordinateur</button><button id="homefriend">Défier un ami</button></div>
+      <div class="row"><button id="homebot" class="gold">Contre l’ordinateur</button><button id="homefriend">Défier un ami</button><button id="homesolo">Jouer seul</button></div>
     </article>
     <article id="mecard" hidden><h2>Vous</h2><dl id="me"></dl></article>
     <article id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></article>
@@ -138,12 +138,16 @@
       <p id="mmoves"></p>
     </div>
     <div id="lobby">
-      <div id="versus" role="group" aria-label="Adversaire"><button id="toai" aria-pressed="true">Contre l’ordinateur</button><button id="tofriend" aria-pressed="false">Contre un ami</button></div>
+      <div id="versus" role="group" aria-label="Adversaire"><button id="toai" aria-pressed="true">Ordinateur</button><button id="tofriend" aria-pressed="false">Un ami</button><button id="tosolo" aria-pressed="false">Seul</button></div>
       <form id="aiform">
         <label class="set">Niveau <select id="ailevel"></select></label>
         <label class="set">Votre couleur <select id="aicolor"><option value="r">Au hasard</option><option value="w">Blancs</option><option value="b">Noirs</option></select></label>
         <button class="primary">Jouer</button>
       </form>
+      <div id="solobox" hidden>
+        <p>Déplacez les Blancs et les Noirs vous-même, pour essayer des idées ou jouer à deux sur le même écran.</p>
+        <button id="startsolo" class="primary">Commencer</button>
+      </div>
       <div id="friendbox" hidden>
         <p id="offline">Le jeu entre amis fonctionne dans l’extension PabChess, pas dans cette version en ligne.</p>
         <form id="connect">
