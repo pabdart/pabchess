@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from '../vendor/chess.js';
-import { classify, explain, formatScore, gameAccuracy, estimateElo, expandLine, isSacrifice, judgeMove, lineToText, moveAccuracy, negate, parseGame, sanFr, skillIndex, terminalScore, winProb } from '../js/analysis.js';
+import { classify, explain, formatScore, gameAccuracy, estimateElo, expandLine, isSacrifice, judgeMove, lineToText, moveAccuracy, negate, parseGame, sanFr, sanSpoken, skillIndex, terminalScore, winProb } from '../js/analysis.js';
 
 const play = (fen, san) => { const m = new Chess(fen).move(san); return { ...m, uci: m.lan }; };
 const base = { move: { to: 'e4' }, legalCount: 30, isBook: false, isBest: false, loss: 0, before: 0.5, after: 0.5, second: 0.5, prev: null, sacrifice: false, winsMaterial: false };
@@ -72,6 +72,12 @@ test('mat final : coup noir, score et commentaire', () => {
   assert.deepEqual(m.choices.map(c => c.score), [{ mate: -1 }, { cp: -200 }]);
   assert.equal(formatScore(m.score), 'mat');
   assert.equal(explain(m).text, 'Échec et mat.');
+});
+
+test('coups lus à voix haute', () => {
+  const cases = { Nf3: 'Cavalier f3', 'Nbxd7+': 'Cavalier b prend d7, échec', e4: 'Pion e4', exd5: 'Pion e prend d5', 'O-O-O': 'Grand roque',
+    'Qh4#': 'Dame h4, échec et mat', 'e8=Q+': 'Pion e8, promotion en dame, échec', R1a3: 'Tour 1 a3', Qh4e1: 'Dame h4 e1' };
+  for (const [san, text] of Object.entries(cases)) assert.equal(sanSpoken(san), text);
 });
 
 test('niveau Elo', () => {

@@ -248,6 +248,18 @@ export function buildReport(game, evals, book) {
 const FR = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' };
 export const sanFr = san => san.startsWith('O') ? san : san.replace(/[KQRBN]/g, c => FR[c]);
 
+// Coup lu à voix haute : « Cavalier prend f3, échec ».
+const SPOKEN = { K: 'Roi', Q: 'Dame', R: 'Tour', B: 'Fou', N: 'Cavalier' };
+export function sanSpoken(san) {
+  const end = san.endsWith('#') ? ', échec et mat' : san.endsWith('+') ? ', échec' : '';
+  const s = san.replace(/[+#]/, '');
+  if (s === 'O-O') return 'Petit roque' + end;
+  if (s === 'O-O-O') return 'Grand roque' + end;
+  const [, piece, from, takes, to, promo] = /^([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([QRBN]))?$/.exec(s);
+  return [piece ? SPOKEN[piece] : 'Pion', from, takes && 'prend', to].filter(Boolean).join(' ')
+    + (promo ? `, promotion en ${SPOKEN[promo].toLowerCase()}` : '') + end;
+}
+
 // Variante UCI → liste de coups en notation française, numérotée.
 export function lineToText(fen, pv, max = 6) {
   const g = new Chess(fen), out = [];
@@ -278,12 +290,14 @@ const NOUN = {
   inaccuracy: 'est une imprécision', mistake: 'est une erreur', miss: 'est une occasion manquée', blunder: 'est une gaffe',
 };
 
-export function explain(m) {
-  const title = `${sanFr(m.san)} ${NOUN[m.cls]}`;
+// say : façon de nommer les coups (écrite par défaut, sanSpoken pour la voix).
+export function explain(m, say = sanFr) {
+  const title = `${say(m.san)} ${NOUN[m.cls]}`;
   if (m.after && new Chess(m.after).isCheckmate()) return { title, text: 'Échec et mat.' };
   const own = m.color === 'w' ? m.score : negate(m.score);       // après le coup, vu du joueur
   const had = m.color === 'w' ? m.best.score : negate(m.best.score);
-  const bestSan = lineToText(m.before, m.best.pv, 1).replace(/^\d+[.…]\s*/, '');
+  const first = (fen, pv) => { const [x] = expandLine(fen, pv.slice(0, 1)); return x ? say(x.san) : ''; };
+  const bestSan = first(m.before, m.best.pv);
   const text = [];
   if (m.cls === 'brilliant') text.push('Un sacrifice de matériel qui fonctionne.');
   if (m.cls === 'great') text.push('C’était le seul coup à tenir la position : tous les autres étaient nettement moins bons.');
@@ -293,7 +307,7 @@ export function explain(m) {
     if (had.mate > 0 && !(own.mate > 0)) text.push(`Il y avait un mat en ${had.mate}.`);
     if (own.mate < 0) text.push(`Ce coup permet un mat en ${-own.mate}.`);
     else if (m.reply?.length) {
-      const reply = lineToText(m.after, m.reply, 1).replace(/^\d+[.…]\s*/, '');
+      const reply = first(m.after, m.reply);
       if (reply) text.push(`La meilleure réponse est ${reply}.`);
     }
   }

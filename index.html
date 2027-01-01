@@ -30,6 +30,11 @@
       <button id="last" aria-label="Fin de la partie">⏭</button>
       <button id="flip">Retourner</button>
     </nav>
+    <div id="tools">
+    <span id="voicebox">
+      <button id="play">Lecture commentée</button>
+      <button id="voice" aria-pressed="false">Voix</button>
+    </span>
     <label id="themebox">Échiquier
       <select id="theme">
         <option value="marine">Bleu marine</option>
@@ -40,6 +45,8 @@
         <option value="violet">Violet</option>
       </select>
     </label>
+    </div>
+    <p id="voicemsg" role="status" hidden></p>
   </section>
 
   <section id="panel">

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PabChess",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Analyse vos parties d’échecs avec Stockfish : meilleurs coups, précision et niveau estimé.",
   "icons": { "128": "icon-192.png" },
   "action": { "default_title": "Analyser avec PabChess", "default_icon": "icon-192.png" },

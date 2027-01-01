@@ -1,7 +1,8 @@
 import { Chess } from '../vendor/chess.js';
-import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, sanFr, terminalScore, winProb } from './analysis.js';
+import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, sanFr, sanSpoken, terminalScore, winProb } from './analysis.js';
 import { analyseAll, stopAll } from './engine.js';
 import { findGame, profile, recentGames } from './chesscom.js';
+import { canSpeak, hush, say } from './voice.js';
 import { Board, badge } from './board.js';
 
 const $ = id => document.getElementById(id);
@@ -60,6 +61,7 @@ function render() {
   $('next').disabled = S.pv ? S.pv.k === S.pv.moves.length : S.ply === S.game.moves.length;
   if (!S.report) return;
   renderCoach(m);
+  narrate(m);
   const cur = $('graph').querySelector('.cur');
   cur.style.left = S.ply / S.game.moves.length * 100 + '%';
   const list = $('moves');
@@ -222,6 +224,73 @@ function renderHeader() {
   $('subtitle').textContent = [result, date, S.report?.opening?.slice(4)].filter(Boolean).join(', ');
 }
 
+/* ---------- Voix ---------- */
+
+const V = { on: canSpeak && store.get('voice', false), auto: false, said: '' };
+
+function spokenText(m) {
+  if (S.pv) {
+    const { moves, k, n } = S.pv, name = sanSpoken(moves[k - 1].san);
+    return k > 1 ? name : n === 0 ? `${name} était le meilleur coup.` : `${name} était aussi possible.`;
+  }
+  if (S.retry !== null && !S.line.length) return 'À vous de jouer. Trouvez un meilleur coup.';
+  if (!m) return 'Début de la partie.';
+  const { title, text } = explain(m, sanSpoken);
+  if (S.retry !== null) return `${BAD.has(m.cls) ? 'Pas encore' : 'Bien joué'}. ${title}.`;
+  if (m.cls === 'book') {
+    // Les noms d'ouverture sont en anglais : on les laisse à l'écran.
+    return sanSpoken(m.san) + (S.ply === 1 ? '. Coup théorique.' : '.');
+  }
+  // Les bons coups sont seulement nommés, pour garder du rythme.
+  const short = { forced: 'Coup forcé', good: 'Bon coup', excellent: 'Excellent coup', best: 'Meilleur coup' }[m.cls];
+  if (short) return /mat$/.test(sanSpoken(m.san)) ? `${sanSpoken(m.san)} !` : `${sanSpoken(m.san)}. ${short}.`;
+  return `${title.replace(/ !$/, '')}. ${text}`;
+}
+
+function narrate(m) {
+  if (S.thinking || S.busy || !(V.on || V.auto)) return;
+  const text = spokenText(m), key = fenNow() + text;
+  if (key === V.said) return; // même position réaffichée (échiquier retourné, par exemple)
+  V.said = key;
+  say(text, () => {
+    if (!V.auto) return;
+    if (S.pv || S.line.length || S.retry !== null) return setAuto(false);
+    if (S.ply < S.game.moves.length) return goto(S.ply + 1);
+    const pc = s => s.accuracy === null ? '' : Math.round(s.accuracy) + ' pour cent';
+    setAuto(false, true);
+    say(`Fin de la partie. Précision : ${nameOf('w')}, ${pc(S.report.w)}. ${nameOf('b')}, ${pc(S.report.b)}.`);
+  }, err => {
+    if (err === 'not-allowed') return; // le navigateur attend un premier clic
+    setAuto(false);
+    $('voicemsg').textContent = 'La voix n’est pas disponible sur ce navigateur. Essayez avec Chrome ou Edge, et vérifiez qu’une voix française est installée.';
+    $('voicemsg').hidden = false;
+  });
+}
+function setAuto(on, quiet) {
+  V.auto = on;
+  $('play').textContent = on ? 'Arrêter la lecture' : 'Lecture commentée';
+  $('play').classList.toggle('on', on);
+  if (!on && !quiet) hush();
+}
+function setVoice(on) {
+  V.on = on; store.set('voice', on);
+  $('voice').setAttribute('aria-pressed', on);
+}
+$('voicebox').hidden = !canSpeak;
+$('voice').setAttribute('aria-pressed', V.on);
+$('voice').onclick = () => {
+  setVoice(!V.on); V.said = ''; $('voicemsg').hidden = true;
+  if (V.on) { if (S.report) narrate(last()); } else { setAuto(false); }
+};
+$('play').onclick = () => {
+  if (V.auto) return setAuto(false);
+  if (!S.report) return;
+  $('voicemsg').hidden = true; V.said = '';
+  setAuto(true);
+  goto(S.ply === S.game.moves.length ? 0 : S.ply);
+};
+addEventListener('pagehide', hush);
+
 /* ---------- Analyse ---------- */
 
 function showError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
@@ -229,7 +298,7 @@ function showError(msg) { $('error').textContent = msg; $('error').hidden = !msg
 // record : { pgn, evals? } ; lève une erreur si le PGN est illisible.
 async function open(record, { ply = 0, save = true, level = $('depth').value, prefix = '' } = {}) {
   const game = parseGame(record.pgn);
-  stopAll();
+  stopAll(); setAuto(false); V.said = '';
   const run = S.openRun = ++S.run;
   Object.assign(S, { game, evals: record.evals || [], report: null, ply: 0, line: [], pv: null, retry: null, thinking: false, busy: !record.evals });
   board.flipped = myColor() === 'b';
