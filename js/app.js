@@ -697,30 +697,129 @@ const ICONS = {
   opening: '<path d="M12 6.500C10 5 6.5 4.5 3 5v13.500c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.500V5c-3.5-.5-7 0-9 1.500zM12 6.500V20"/>',
   ending: '<path d="M5 21V4M5 4h14l-3.5 4.500L19 13H5"/>',
   folder: '<path d="M3 6h6l2 2.500h10V19H3z"/>',
+  chart: '<path d="M3 20h18M4 15l5-6 4 4 7-9"/><circle cx="20" cy="4" r="1.5" fill="currentColor"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.500v3M12 18.500v3M2.5 12h3M18.5 12h3M5.3 5.300l2.1 2.100M16.6 16.600l2.1 2.100M5.3 18.700l2.1-2.100M16.6 7.400l2.1-2.1"/>',
 };
 const CAT_ICON = { [CATS[0]]: 'best', [CATS[1]]: 'review', [CATS[2]]: 'opening', [CATS[3]]: 'ending' };
 function renderSide() {
   const count = {};
   for (const g of library()) count[g.cat] = (count[g.cat] || 0) + 1;
+  let i = 0;
   const item = (act, icon, name, { n = 0, on = false, end = false } = {}) =>
-    `<button data-act="${act}" data-name="${esc(name)}" class="${icon}${end ? ' end' : ''}" aria-label="${esc(name)}${n ? `, ${n}` : ''}"${on ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${esc(name)}</span>${n ? `<em>${n}</em>` : ''}</button>`;
-  $('side').innerHTML = item('home', 'home', 'Accueil', { on: !$('home').hidden })
-    + (online ? '' : item('games', 'games', 'Parties chess.com')) + item('paste', 'paste', 'Coller un PGN') + '<hr>'
-    + allCats().map(c => item('cat', CAT_ICON[c] || 'folder', c, { n: count[c] })).join('')
-    + item('settings', 'gear', 'Réglages', { end: true });
+    `<button data-act="${act}" data-name="${esc(name)}" style="--i:${i++}" class="${icon}${end ? ' end' : ''}" aria-label="${esc(name)}${n ? `, ${n}` : ''}"${on ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${esc(name)}</span>${n ? `<em>${n}</em>` : ''}</button>`;
+  $('items').innerHTML = allCats().map(c => item('cat', CAT_ICON[c] || 'folder', c, { n: count[c] })).join('');
+  renderTabs();
 }
 $('side').onclick = e => {
   const d = e.target.closest('button')?.dataset;
   if (!d) return;
   if (step >= 0) endTour();
   setAuto(false);
-  if (d.act === 'home') $('brand').onclick();
-  else if (d.act === 'games') $('homegames').onclick();
-  else if (d.act === 'paste') pick('pgn');
-  else if (d.act === 'settings') $('settings').onclick();
-  else { libCat = d.name; pick('lib'); }
+  libCat = d.name; pick('lib');
 };
+
+/* ---------- Barre du bas ---------- */
+
+const TABBAR = [['home', 'home', 'Accueil'], ['review', 'chart', 'Analyse'], online ? ['paste', 'paste', 'PGN'] : ['games', 'games', 'chess.com'], ['lib', 'folder', 'Mes parties'], ['settings', 'gear', 'Réglages']];
+$('tabs').insertAdjacentHTML('beforeend', TABBAR.map(([act, icon, name]) => `<button data-act="${act}" class="${icon}" aria-label="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${name}</span></button>`).join(''));
+function lensTo(b) {
+  const l = $('lens'), from = parseFloat(l.dataset.x ?? b.offsetLeft), far = Math.abs(b.offsetLeft - from);
+  l.dataset.x = b.offsetLeft;
+  l.style.width = b.offsetWidth + 'px'; l.style.translate = `${b.offsetLeft}px 0`;
+  if (far > 2 && !still()) l.animate([{ transform: 'none' }, { transform: `scale(${1 + Math.min(0.4, far / 300)},.86)`, offset: 0.25 }, { transform: 'scale(.95,1.04)', offset: 0.6 }, { transform: 'none' }], { duration: 560, easing: 'ease-out' });
+}
+const activeTab = () => $('tabs').querySelector(`[data-act=${$('home').hidden ? 'review' : 'home'}]`);
+function renderTabs() {
+  for (const b of $('tabs').querySelectorAll('button')) b === activeTab() ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  lensTo(activeTab());
+}
+$('tabs').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && e.pointerType === 'mouse' && !$('dock').classList.contains('search')) lensTo(b); });
+$('tabs').addEventListener('pointerleave', () => lensTo(activeTab()));
+new ResizeObserver(() => { if (!$('dock').classList.contains('search') && !$('tabs').matches(':hover')) lensTo(activeTab()); }).observe($('tabs'));
+$('tabs').onclick = e => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (!act) return;
+  if (step >= 0) endTour();
+  const searching = $('dock').classList.contains('search');
+  closeFind(); setAuto(false);
+  if (act === 'home') { if (!searching || $('home').hidden) $('brand').onclick(); }
+  else if (act === 'review') hideHome();
+  else if (act === 'games') pick('site');
+  else if (act === 'paste') pick('pgn');
+  else if (act === 'lib') { libCat = ''; pick('lib'); }
+  else $('settings').onclick();
+};
+
+// Recherche dans les parties enregistrées, récentes et chargées depuis chess.com
+const plain = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let hits = [];
+function search() {
+  const words = plain($('findbox').value).split(/\s+/).filter(Boolean), seen = new Set();
+  const all = [
+    ...library().map(g => ({ pgn: g.pgn, evals: g.evals, title: g.label, sub: g.note ? `${g.cat} : ${g.note}` : g.cat, at: g.at })),
+    ...store.get('games', []).map(g => ({ pgn: g.pgn, evals: g.evals, title: g.label, sub: 'Analysée', at: g.at })),
+    ...found.map(g => ({ pgn: g.pgn, title: `${g.opponent} (${g.opponentRating})`, sub: `${OUTCOME[g.outcome]}, ${PACE[g.timeClass] || g.timeClass}`, at: +g.date })),
+  ];
+  hits = all.filter(g => {
+    const text = plain(`${g.title} ${g.sub}`);
+    return words.every(w => text.includes(w)) && !seen.has(g.pgn) && seen.add(g.pgn);
+  }).slice(0, 8);
+  const typed = $('findbox').value.trim();
+  $('results').innerHTML = hits.map((g, i) => `<button type="button" data-i="${i}"><b>${esc(g.title)}</b><small>${new Date(g.at).toLocaleDateString('fr-FR')}</small><small>${esc(g.sub)}</small></button>`).join('')
+    + (hits.length ? '' : `<p>${typed ? 'Aucune partie ne correspond.' : 'Vos parties apparaîtront ici.'}</p>`)
+    + (typed && !online && /^[\w-]{3,25}$/.test(typed) ? `<button type="button" data-user="${esc(typed)}"><b>Voir les parties de ${esc(typed)}</b><small>chess.com</small></button>` : '');
+}
+function openFind() {
+  if (step >= 0) endTour();
+  $('dock').classList.add('search'); $('findbtn').setAttribute('aria-expanded', 'true');
+  $('findbox').tabIndex = 0; search(); $('results').hidden = false; $('findbox').focus();
+}
+function closeFind() {
+  if (!$('dock').classList.contains('search')) return;
+  $('dock').classList.remove('search'); $('findbtn').setAttribute('aria-expanded', 'false');
+  $('findbox').tabIndex = -1; $('findbox').value = ''; $('findbox').blur(); $('results').hidden = true;
+}
+$('find').onsubmit = e => {
+  e.preventDefault();
+  if (!$('dock').classList.contains('search')) openFind();
+  else if (!$('findbox').value.trim()) closeFind();
+  else $('results').querySelector('button')?.click();
+};
+$('findbox').oninput = search;
+$('results').onclick = e => {
+  const d = e.target.closest('button')?.dataset;
+  if (!d) return;
+  closeFind();
+  if (d.user) { pick('site'); showAccount(null); $('user').value = d.user; $('user').focus(); return; }
+  const { pgn, evals } = hits[d.i];
+  launch(evals ? { pgn, evals } : { pgn }, err => showError(pgnError(err)));
+};
+$('dock').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { closeFind(); $('findbtn').focus(); } });
+addEventListener('pointerdown', e => { if (!e.target.closest('#dock')) closeFind(); });
+
+// Le menu s'ouvre au survol (ou au clavier) et une goutte de verre glisse vers l'élément visé.
+function dropTo(b) {
+  const y = b.offsetTop - $('items').scrollTop, d = $('drop'), from = parseFloat(d.dataset.y ?? y), far = Math.abs(y - from);
+  d.dataset.y = y;
+  if (!d.classList.contains('on')) { d.style.transition = 'none'; d.style.translate = `0 ${y}px`; d.offsetWidth; d.style.transition = ''; }
+  else if (far && !still()) d.animate([{ transform: 'none' }, { transform: `scale(.93,${1 + Math.min(0.45, far / 260)})`, offset: 0.25 }, { transform: 'scale(1.03,.94)', offset: 0.6 }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
+  d.style.translate = `0 ${y}px`;
+  d.classList.add('on');
+}
+$('side').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') $('side').classList.add('open'); });
+$('side').addEventListener('pointerleave', () => { $('side').classList.remove('open'); $('drop').classList.remove('on'); });
+$('side').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && e.pointerType === 'mouse') dropTo(b); });
+$('side').addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { $('side').classList.add('open'); dropTo(e.target); } });
+$('side').addEventListener('focusout', e => { if (!$('side').contains(e.relatedTarget) && !$('side').matches(':hover')) { $('side').classList.remove('open'); $('drop').classList.remove('on'); } });
+// Reflet sous la souris
+addEventListener('pointermove', e => {
+  const b = e.target.closest?.('button');
+  if (!b || e.pointerType !== 'mouse') return;
+  const el = b.closest('#side') ? $('drop') : b.closest('#tabs') ? $('lens') : b, r = b.getBoundingClientRect();
+  el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px');
+}, { passive: true });
+// Seuls les navigateurs Chromium savent déformer l'arrière-plan avec un filtre SVG.
+document.documentElement.classList.toggle('chromium', Boolean(navigator.userAgentData?.brands.some(b => b.brand === 'Chromium')));
 
 /* ---------- Réglages et guide ---------- */
 
@@ -830,6 +929,9 @@ if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
 
+const setColors = c => { $('colors').value = c; document.documentElement.dataset.colors = c; };
+setColors(store.get('colors', 'bleu'));
+$('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; };
 setTheme(store.get('theme', 'marine'));
 $('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };

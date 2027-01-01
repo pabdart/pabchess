@@ -40,7 +40,7 @@ export class Board {
       if (!o || !piece.animate) continue;
       const [x1, y1] = this.at(o.sq), [x2, y2] = this.at(c.sq);
       Object.assign(c.el.style, { overflow: 'visible', zIndex: 4 });
-      piece.animate([{ transform: `translate(${(x1 - x2) * 100}%,${(y1 - y2) * 100}%)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' })
+      piece.animate([{ transform: `translate(${(x1 - x2) * 100}%,${(y1 - y2) * 100}%)` }, { transform: 'translate(0,0) scale(1.06)', offset: 0.7 }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.3,.9,.35,1)' })
         .onfinish = () => Object.assign(c.el.style, { overflow: '', zIndex: '' });
     }
   }

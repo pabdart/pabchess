@@ -15,8 +15,18 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav id="side" aria-label="Menu principal"></nav>
+<nav id="side" aria-label="Catégories"><i id="drop" aria-hidden="true"></i><div id="items"></div></nav>
+<div id="dock">
+  <div id="results" aria-live="polite" hidden></div>
+  <nav id="tabs" aria-label="Menu principal"><i id="lens" aria-hidden="true"></i></nav>
+  <form id="find" role="search"><button id="findbtn" aria-label="Rechercher une partie" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.500"/><path d="m15.500 15.500 5 5"/></svg></button>
+    <input id="findbox" type="search" placeholder="Joueur, note, catégorie…" aria-label="Rechercher une partie" autocomplete="off" spellcheck="false" tabindex="-1"></form>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="liquid" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency=".011 .007" numOctaves="1" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="3" result="m"/>
+  <feDisplacementMap in="SourceGraphic" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <section id="home" hidden aria-label="Accueil">
+  <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="homein">
     <h1 id="logo"><span>Pab</span><span>Chess</span></h1>
     <p id="homelead">Analysez vos parties, comprenez vos erreurs.</p>
@@ -152,8 +162,9 @@
 
 <dialog id="setdlg" aria-labelledby="settitle">
   <div class="dlghead"><h2 id="settitle">Réglages</h2><button class="x" aria-label="Fermer">✕</button></div>
+  <label class="set">Couleurs <select id="colors"><option value="bleu">Bleu et jaune</option><option value="orange">Noir et orange</option></select></label>
   <label class="set">Échiquier <select id="theme">
-    <option value="marine">Bleu marine</option><option value="bois">Bois</option><option value="vert">Vert</option>
+    <option value="marine">PabChess</option><option value="bois">Bois</option><option value="vert">Vert</option>
     <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>
   <label class="set" id="voiceset">Voix <select id="voicepick"></select></label>
   <label class="set">Flèches sur l’échiquier <input type="checkbox" id="arrows"></label>
