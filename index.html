@@ -21,14 +21,17 @@
     <p id="homelead">Analysez vos parties, comprenez vos erreurs.</p>
     <form id="homeform">
       <label for="homeuser">Votre pseudo chess.com</label>
-      <div class="row"><input id="homeuser" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="gold">Voir mes parties</button></div>
+      <div class="row"><input id="homeuser" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="gold">Connecter</button></div>
     </form>
     <div class="row" id="homeacts">
-      <button id="homegames" class="gold" hidden>Mes parties chess.com</button>
+      <button id="homelast" class="gold" hidden>Analyser ma dernière partie</button>
+      <button id="homegames" hidden>Toutes mes parties</button>
       <button id="homepgn">Coller un PGN</button>
       <button id="homeresume">Voir un exemple</button>
     </div>
-    <div id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist"></ul></div>
+    <p id="homemsg" role="status"></p>
+    <div id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></div>
+    <div id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist" class="homelist"></ul></div>
   </div>
   <div id="homeboard" data-board="marine" aria-hidden="true"></div>
 </section>

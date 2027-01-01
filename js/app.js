@@ -487,13 +487,25 @@ $('file').onchange = async e => {
   e.target.value = '';
 };
 
-let blocked = false, found = [], older = null, currentUser = '';
+let loadedAt = 0, blocked = false, found = [], older = null, currentUser = '';
 addEventListener('securitypolicyviolation', e => { if (e.blockedURI.includes('chess.com')) blocked = true; });
+// Ouvre une partie de la liste ; si elle est déjà analysée, le résultat est immédiat.
+function openFound(i, onError) {
+  const { pgn } = found[i], known = store.get('games', []).find(g => g.pgn === pgn);
+  launch(known ? { pgn, evals: known.evals } : { pgn }, onError);
+}
 const OUTCOME = { win: 'Gagnée', loss: 'Perdue', draw: 'Nulle' };
 const PACE = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Différé' };
+let loading = false;
 async function loadGames(first) {
+  loading = true;
+  const mine = ++loadRun;
+  try { await fetchGames(first); } finally { if (mine === loadRun) loading = false; }
+}
+let loadRun = 0;
+async function fetchGames(first) {
   $('more').hidden = true;
-  $('sitemsg').textContent = 'Recherche des parties…';
+  $('sitemsg').textContent = $('homemsg').textContent = 'Recherche des parties…';
   if (first) { found = []; older = null; $('games').innerHTML = ''; }
   const user = currentUser;
   try {
@@ -510,12 +522,17 @@ async function loadGames(first) {
     $('games').innerHTML = found.map((g, i) => `<li><button data-i="${i}"><span class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></span><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><span>${OUTCOME[g.outcome]}</span><em>${esc(PACE[g.timeClass] || g.timeClass)}, ${g.date.toLocaleDateString('fr-FR')}</em></button></li>`).join('');
     $('more').hidden = !older.length;
     $('batch').hidden = found.length < 2;
+    loadedAt = Date.now();
+    if (!$('home').hidden) showHome();
+    $('homemsg').textContent = $('sitemsg').textContent;
   } catch (err) {
     if (user !== currentUser) return;
     await new Promise(r => setTimeout(r, 50));
     $('sitemsg').textContent = blocked
       ? 'Cette version en ligne ne peut pas contacter chess.com. Collez le PGN de la partie dans l’onglet PGN, ou lancez l’application sur votre ordinateur.'
       : err instanceof TypeError ? 'Impossible de joindre chess.com. Vérifiez votre connexion, ou collez le PGN.' : err.message;
+    loadedAt = Date.now(); // ne pas réessayer en boucle
+    $('homemsg').textContent = $('sitemsg').textContent;
   }
 }
 $('user').value = store.get('user', '');
@@ -534,7 +551,7 @@ function showAccount(p) {
 function link(user) { currentUser = user; $('user').value = user; loadGames(true); }
 $('account').onclick = e => {
   if (e.target.id !== 'unlink') return;
-  store.set('user', ''); currentUser = ''; found = [];
+  store.set('user', ''); loadedAt = 0; currentUser = ''; found = [];
   $('user').value = $('games').innerHTML = $('sitemsg').textContent = ''; $('more').hidden = $('batch').hidden = true;
   showAccount(null);
 };
@@ -556,7 +573,7 @@ $('batch').onclick = async () => {
 $('more').onclick = () => loadGames(false);
 $('games').onclick = e => {
   const b = e.target.closest('button');
-  if (b) launch({ pgn: found[b.dataset.i].pgn }, err => { $('sitemsg').textContent = pgnError(err); });
+  if (b) openFound(+b.dataset.i, err => { $('sitemsg').textContent = pgnError(err); });
 };
 $('saved').onclick = e => {
   const b = e.target.closest('button');
@@ -594,10 +611,15 @@ function showHome() {
   $('homelead').textContent = user ? `Bonjour ${user}. Quelle partie analysons-nous ?` : 'Analysez vos parties, comprenez vos erreurs.';
   $('homepgn').classList.toggle('gold', online);
   $('homeresume').hidden = Boolean(list.length);
-  $('homerecent').hidden = !list.length;
+  const mine = user && currentUser.toLowerCase() === user.toLowerCase() ? found.slice(0, 5) : [];
+  const done = new Set(list.map(g => g.pgn));
+  $('homelast').hidden = $('homemine').hidden = !mine.length;
+  $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
+  $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
   $('home').hidden = false; document.querySelector('main').hidden = true;
-  scrollTo(0, 0);
+  // Recharge les parties du compte lié, au plus une fois par minute.
+  if (!online && user && !loading && Date.now() - loadedAt > 60000) link(user);
 }
 function hideHome() {
   if ($('home').hidden) return;
@@ -605,14 +627,19 @@ function hideHome() {
   if (S.game) render();
 }
 const pick = name => { tab(name); $('dialog').showModal(); };
-$('brand').onclick = showHome;
+$('brand').onclick = () => { showHome(); scrollTo(0, 0); };
 $('homeform').onsubmit = e => {
   e.preventDefault();
   const user = $('homeuser').value.trim();
-  if (user) { pick('site'); link(user); }
+  if (user) link(user);
 };
 $('homegames').onclick = () => { tab('site'); $('new').onclick(); };
 $('homepgn').onclick = () => pick('pgn');
+$('homelast').onclick = () => openFound(0, err => { $('homemsg').textContent = pgnError(err); });
+$('homefound').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) openFound(+b.dataset.i, err => { $('homemsg').textContent = pgnError(err); });
+};
 $('homeresume').onclick = hideHome;
 $('homelist').onclick = e => {
   const b = e.target.closest('button');

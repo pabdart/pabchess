@@ -186,14 +186,18 @@ textarea{margin-top:8px;font:14px/1.45 ui-monospace,monospace;resize:vertical}
 #home .gold,#home .gold:hover{background:#f0b62a;border-color:#f0b62a;color:#10156a}
 #home :focus-visible{outline-color:#fff}
 #homeacts{margin-top:14px}
-#homerecent h2{font-size:17px;margin:30px 0 6px}
-#homelist{list-style:none;margin:0;padding:0}
-#homelist button{width:100%;display:flex;justify-content:space-between;gap:14px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid #353ca3;border-radius:0;padding:0 4px}
-#homelist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#homelist time{flex:none;font-weight:400;font-size:14px;color:#c3c9ef}
+#home h2{font-size:17px;margin:26px 0 6px}
+#homemsg:not(:empty){margin-top:16px}
+.homelist{list-style:none;margin:0;padding:0}
+.homelist button{width:100%;display:flex;justify-content:space-between;gap:14px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid #353ca3;border-radius:0;padding:0 4px}
+.homelist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.homelist time{flex:none;font-weight:400;font-size:14px;color:#c3c9ef}
 #homeboard{position:absolute;left:max(56%,600px);top:50%;width:max(74vh,620px);aspect-ratio:1;display:grid;grid-template:repeat(5,1fr)/repeat(5,1fr);transform:translateY(-50%) rotate(-9deg);box-shadow:0 0 0 10px #fff,0 30px 60px #0006}
 @media(max-width:899px){
   #home{align-items:start}
   #homein{padding-top:44px;padding-bottom:300px;max-width:none}
   #homeboard{left:18%;top:auto;bottom:-190px;width:420px;transform:rotate(-9deg)}
 }
+#homefound button{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto}
+#homefound time{min-width:84px;text-align:right}
+#homefound .win{color:#8be0a4}#homefound .loss{color:#ffab9f}#homefound .draw{color:#c3c9ef}
