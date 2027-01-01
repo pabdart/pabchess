@@ -27,6 +27,7 @@
   <feDisplacementMap in="SourceGraphic" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <section id="home" hidden aria-label="Accueil">
   <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b></div>
   <div id="homein">
     <h1 id="logo"><span>Pab</span><span>Chess</span></h1>
     <p id="homelead">Analysez vos parties, comprenez vos erreurs.</p>
@@ -41,10 +42,25 @@
       <button id="homeresume">Voir un exemple</button>
     </div>
     <p id="homemsg" role="status"></p>
-    <div id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></div>
-    <div id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist" class="homelist"></ul></div>
   </div>
-  <div id="homeboard" data-board="marine" aria-hidden="true"></div>
+  <div id="bento">
+    <article id="quizcard" hidden>
+      <div id="quiz"></div>
+      <div id="quizside">
+        <h2>Le coup à trouver</h2>
+        <p id="quiztext" aria-live="polite"></p>
+        <p id="quizfrom"></p>
+        <div class="row"><button id="quizshow">Voir la réponse</button><button id="quiznext">Un autre</button><button id="quizgame">Ouvrir la partie</button></div>
+      </div>
+    </article>
+    <article id="playcard">
+      <h2>Jouer</h2><p id="playtext"></p>
+      <div class="row"><button id="homebot" class="gold">Contre l’ordinateur</button><button id="homefriend">Défier un ami</button></div>
+    </article>
+    <article id="mecard" hidden><h2>Vous</h2><dl id="me"></dl></article>
+    <article id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></article>
+    <article id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist" class="homelist"></ul></article>
+  </div>
 </section>
 <main>
   <section id="stage" aria-label="Échiquier">
@@ -218,7 +234,7 @@
 
 <dialog id="setdlg" aria-labelledby="settitle">
   <div class="dlghead"><h2 id="settitle">Réglages</h2><button class="x" aria-label="Fermer">✕</button></div>
-  <label class="set">Couleurs <select id="colors"><option value="bleu">Bleu et jaune</option><option value="orange">Noir et orange</option></select></label>
+  <label class="set">Couleurs <select id="colors"><option value="marine">Assorties à l’échiquier</option><option value="bleu">Bleu et jaune</option><option value="orange">Noir et orange</option></select></label>
   <label class="set">Échiquier <select id="theme">
     <option value="marine">PabChess</option><option value="bois">Bois</option><option value="vert">Vert</option>
     <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>

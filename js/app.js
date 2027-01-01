@@ -3,6 +3,7 @@ import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScor
 import { analyseAll, stopAll } from './engine.js';
 import { findGame, profile, recentGames } from './chesscom.js';
 import { canSpeak, hush, onVoices, say, useVoice } from './voice.js';
+import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
 
@@ -176,13 +177,18 @@ function saveLevel() {
   store.set('level', [...list, { key, index, rating: ratingOf(S.game.headers, c), user: store.get('user', '').toLowerCase() }].slice(-50));
 }
 const gameKey = g => g.headers.Link || (g.headers.Date || '') + g.moves.map(m => m.uci).join('');
-function renderLevel() {
+// Niveau estimé sur l'ensemble de mes parties analysées, à partir de deux.
+function myLevel() {
   const mine = store.get('level', []).filter(g => g.user === store.get('user', '').toLowerCase());
-  $('level').hidden = !myColor() || mine.length < 2;
-  if ($('level').hidden) return;
+  if (mine.length < 2) return null;
   const known = mine.filter(g => g.rating?.site === 'chess.com').map(g => g.rating.value);
   const avg = known.length ? { value: known.reduce((x, y) => x + y, 0) / known.length, site: 'chess.com' } : null;
-  const e = estimateElo(mine.map(g => g.index), avg);
+  return { ...estimateElo(mine.map(g => g.index), avg), mine, avg };
+}
+function renderLevel() {
+  const e = myLevel(), { mine, avg } = e ?? {};
+  $('level').hidden = !myColor() || !e;
+  if ($('level').hidden) return;
   const diff = avg && e.elo - avg.value;
   const verdict = !avg ? '' : Math.abs(diff) < 75 ? ' Vous jouez à peu près à votre classement.'
     : diff > 0 ? ' Vos coups valent un peu mieux que votre classement.' : ' Vos coups sont un peu en dessous de votre classement.';
@@ -191,8 +197,8 @@ function renderLevel() {
 }
 
 // Couleur du joueur lié, ou null si ce n'est pas sa partie.
-function myColor() {
-  const h = S.game.headers, name = h.Site === 'PabChess' ? store.get('name', '') || store.get('user', '') || 'Moi' : store.get('user', ''), me = name.toLowerCase();
+function myColor(h = S.game.headers) {
+  const name = h.Site === 'PabChess' ? store.get('name', '') || store.get('user', '') || 'Moi' : store.get('user', ''), me = name.toLowerCase();
   return !me ? null : (h.White || '').toLowerCase() === me ? 'w' : (h.Black || '').toLowerCase() === me ? 'b' : null;
 }
 // Prochaine faute après la position courante (les siennes seulement, si on le connaît). 0 : aucune.
@@ -888,6 +894,68 @@ addEventListener('scroll', placeStep, { passive: true });
 
 /* ---------- Accueil ---------- */
 
+// Le coup à trouver : une vraie faute, prise dans les parties déjà analysées (ou dans l'exemple).
+let demo = null;
+const Q = { list: [], i: 0, from: null, done: false };
+const quiz = new Board($('quiz'), uci => {
+  const { m } = Q.list[Q.i], side = m.color === 'w' ? 1 : -1, win = c => side * winProb(c.score);
+  const ok = m.choices.find(c => c.pv[0] === uci && win(m.choices[0]) - win(c) < 0.02);
+  if (ok) solve(uci, uci === m.best.uci ? 'Bravo, c’est le meilleur coup !' : 'Bravo, ce coup est aussi bon que le meilleur !', 'ok');
+  else if (uci === m.uci) { sayQuiz('C’est justement le coup joué dans la partie. Cherchez mieux.', 'ko'); showQuiz(); }
+  else { sayQuiz('Il y a mieux. Essayez encore.', 'ko'); showQuiz(); }
+});
+const sayQuiz = (text, cls = '') => { $('quiztext').textContent = text; $('quizside').className = cls; };
+const showQuiz = () => { const { m } = Q.list[Q.i]; quiz.flipped = m.color === 'b'; quiz.show({ fen: m.before, live: true }); };
+function solve(uci, text, cls) {
+  const { m } = Q.list[Q.i], after = new Chess(m.before), x = after.move(uci);
+  quiz.show({ fen: after.fen(), from: x.from, to: x.to, cls: 'best', mark: CLASSES.best.mark, animate: !still() });
+  sayQuiz(text, cls); Q.done = true; $('quizshow').hidden = true;
+}
+function renderQuiz(step = 0) {
+  const games = store.get('games', []).slice(0, 6);
+  const key = games.map(g => g.at).join() || (demo ? 'demo' : '');
+  if (!book || !key) return;
+  if (Q.from !== key) {
+    const find = list => list.flatMap(g => {
+      try {
+        const game = parseGame(g.pgn), c = myColor(game.headers);
+        return buildReport(game, g.evals, book).moves.map((m, i) => ({ m, i, g, h: game.headers, c })).filter(x => BAD.has(x.m.cls) && x.m.loss >= 0.1 && (!c || x.m.color === c));
+      } catch { return []; }
+    });
+    Q.list = find(games); if (!Q.list.length && demo) Q.list = find([demo]);
+    Q.from = key; Q.i = Q.list.length ? Math.floor(Date.now() / 864e5) % Q.list.length : 0; Q.done = false;
+  } else if (!step) return;
+  $('quizcard').hidden = !Q.list.length;
+  if (!Q.list.length) return;
+  Q.i = (Q.i + step) % Q.list.length; Q.done = false;
+  const { m, h, c } = Q.list[Q.i];
+  $('quizshow').hidden = false; $('quiznext').hidden = Q.list.length < 2;
+  sayQuiz(`Les ${m.color === 'w' ? 'Blancs' : 'Noirs'} jouent. Quel est le meilleur coup ?`);
+  $('quizfrom').textContent = c ? `Une faute de votre partie contre ${h[c === 'w' ? 'Black' : 'White'] || 'un inconnu'}.` : `Partie ${h.White || '?'} – ${h.Black || '?'}.`;
+  showQuiz();
+}
+$('quiznext').onclick = () => renderQuiz(1);
+$('quizshow').onclick = () => { const { m } = Q.list[Q.i]; solve(m.best.uci, `Le meilleur coup était ${sanFr(new Chess(m.before).move(m.best.uci).san)}.`, ''); };
+$('quizgame').onclick = () => {
+  if (fairPlay()) return;
+  const { g, i } = Q.list[Q.i];
+  hideHome(); open({ pgn: g.pgn, evals: g.evals }, { ply: i + 1, save: false }).catch(err => showError(err.message));
+};
+function renderMe() {
+  const rows = [], e = myLevel(), rank = ranking(store.get('results', [])), place = rank.findIndex(p => p.p === store.get('pid', ''));
+  if (e) rows.push(['Niveau estimé', `≈ ${e.elo}<small>entre ${e.low} et ${e.high}</small>`]);
+  if (store.get('user', '') && found.length && currentUser.toLowerCase() === store.get('user', '').toLowerCase())
+    rows.push(['Vos 5 dernières parties', `<span class="form">${found.slice(0, 5).reverse().map(g => `<i class="${g.outcome}" title="${OUTCOME[g.outcome]}">${{ win: 'G', loss: 'P', draw: 'N' }[g.outcome]}</i>`).join('')}</span>`]);
+  if (place >= 0) rows.push(['Classement entre amis', `${place + 1}<sup>${place ? 'e' : 'er'}</sup> sur ${rank.length}<small>${Math.round(rank[place].elo)} points</small>`]);
+  $('mecard').hidden = !rows.length;
+  $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const on = play?.active();
+  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Choisissez un niveau, ou envoyez une demande à un ami.';
+  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homefriend').hidden = Boolean(on);
+}
+$('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
+$('homefriend').onclick = () => { $('tofriend').onclick(); showPlay(); };
+
 function setPage(p) {
   page = p;
   $('home').hidden = p !== 'home'; document.querySelector('main').hidden = p !== 'review'; $('match').hidden = p !== 'play';
@@ -907,7 +975,7 @@ function showHome() {
   $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
   $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
-  setPage('home');
+  setPage('home'); renderQuiz(); renderMe();
   // Recharge les parties du compte lié, au plus une fois par minute.
   if (!online && user && !loading && Date.now() - loadedAt > 60000) link(user);
 }
@@ -938,8 +1006,6 @@ $('homelist').onclick = e => {
 };
 // Si on ferme la fenêtre après avoir lié son compte, l'accueil doit en tenir compte.
 $('dialog').addEventListener('close', () => { if (!$('home').hidden) showHome(); });
-$('homeboard').innerHTML = ['bk', '', 'br', '', '', '', 'bp', '', 'wq', 'bp', '', '', 'wn', '', '', 'wp', '', '', 'bb', '', '', 'wk', '', 'wr', '']
-  .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}" style="--i:${i % 7}"></div>` : ''}</div>`).join('');
 function showPlay() {
   setAuto(false); hush(); V.said = '';
   if (page !== 'play') { setPage('play'); scrollTo(0, 0); }
@@ -956,16 +1022,17 @@ if (!wanted) showHome();
 /* ---------- Démarrage ---------- */
 
 const setColors = c => { $('colors').value = c; document.documentElement.dataset.colors = c; };
-setColors(store.get('colors', 'bleu'));
+setColors(store.get('colors', 'marine'));
 $('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
-const setTheme = t => { $('theme').value = t; $('board').dataset.board = t; play.setTheme(t); };
+const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); };
 setTheme(store.get('theme', 'marine'));
 $('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };
 tab(window.claude ? 'pgn' : 'site');
 try {
   const load = async u => { const r = await fetch(u); if (!r.ok) throw new Error(`${u} : ${r.status}`); return r.json(); };
-  const [b, demo] = await Promise.all([load('data/openings.json'), load('data/demo.json')]);
-  book = b;
+  const [b, example] = await Promise.all([load('data/openings.json'), load('data/demo.json')]);
+  book = b; demo = example;
+  if (page === 'home') renderQuiz();
   const recent = store.get('games', [])[0];
   if (recent) await open(recent, { save: false });
   else { await open(demo, { ply: 31, save: false }); $('subtitle').textContent += ' (partie d’exemple)'; }
