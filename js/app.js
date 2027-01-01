@@ -629,6 +629,7 @@ async function openWanted() {
 const CATS = ['Mes meilleures parties', 'À revoir', 'Ouvertures', 'Finales'];
 let libCat = '';
 const library = () => store.get('library', []);
+const allCats = () => [...new Set([...CATS, ...library().map(g => g.cat)])];
 const kept = () => S.game && library().find(g => g.key === gameKey(S.game));
 function renderKeep() {
   const on = Boolean(kept());
@@ -636,7 +637,7 @@ function renderKeep() {
   $('keep').classList.toggle('on', on);
 }
 $('keep').onclick = () => {
-  const g = kept(), all = [...new Set([...CATS, ...library().map(x => x.cat)])], sel = g?.cat ?? CATS[0];
+  const g = kept(), all = allCats(), sel = g?.cat ?? CATS[0];
   $('cats').innerHTML = '<legend>Catégorie</legend>' + all.map(c => `<label><input type="radio" name="cat" value="${esc(c)}"${c === sel ? ' checked' : ''}>${esc(c)}</label>`).join('');
   $('newcat').value = ''; $('note').value = g?.note ?? ''; $('keepmsg').textContent = '';
   $('unkeep').hidden = !g;
@@ -654,22 +655,22 @@ $('keepform').onsubmit = e => {
     $('keepmsg').textContent = 'Il n’y a plus de place dans le navigateur. Téléchargez vos parties, puis retirez-en quelques-unes.';
     return;
   }
-  $('keepdlg').close(); renderKeep();
+  $('keepdlg').close(); renderKeep(); renderSide();
 };
 $('unkeep').onclick = () => {
   store.set('library', library().filter(g => g.key !== gameKey(S.game)));
-  $('keepdlg').close(); renderKeep();
+  $('keepdlg').close(); renderKeep(); renderSide();
 };
 function shownLib() {
   const list = library().filter(g => !libCat || g.cat === libCat);
   return $('libsort').value === 'acc' ? list.sort((x, y) => (y.acc ?? -1) - (x.acc ?? -1)) : list.sort((x, y) => y.at - x.at);
 }
 function renderLib() {
-  const cats = [...new Set(library().map(g => g.cat))];
+  const cats = allCats();
   if (!cats.includes(libCat)) libCat = '';
   $('libcat').innerHTML = `<option value="">Toutes les catégories</option>` + cats.map(c => `<option${c === libCat ? ' selected' : ''}>${esc(c)}</option>`).join('');
   $('lib').innerHTML = shownLib().map(g => `<li><button data-key="${esc(g.key)}"><span></span><span>${esc(g.label)}</span><span>${g.acc == null ? '' : g.acc.toFixed(1).replace('.', ',') + ' %'}</span><em>${esc(g.cat)}, ${new Date(g.at).toLocaleDateString('fr-FR')}</em>${g.note ? `<em class="note">${esc(g.note)}</em>` : ''}</button></li>`).join('')
-    || '<li class="hint">Ouvrez une partie, puis cliquez sur « Enregistrer » pour la garder ici.</li>';
+    || `<li class="hint">${libCat ? `Rien dans « ${esc(libCat)} » pour l’instant. ` : ''}Ouvrez une partie, puis cliquez sur « Enregistrer » pour la garder ici.</li>`;
   $('export').hidden = online || !library().length;
 }
 $('libcat').onchange = e => { libCat = e.target.value; renderLib(); };
@@ -683,6 +684,42 @@ $('export').onclick = () => {
   a.href = URL.createObjectURL(new Blob([shownLib().map(g => g.pgn.trim()).join('\n\n\n') + '\n'], { type: 'application/x-chess-pgn' }));
   a.download = 'pabchess.pgn'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ---------- Menu latéral ---------- */
+
+const ICONS = {
+  home: '<path d="M3 11 12 4l9 7M5.5 9.500V20h13V9.500M10 20v-6h4v6"/>',
+  games: '<path d="M4 4h16v16H4zM4 12h16M12 4v16"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" stroke="none"/>',
+  paste: '<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4"/>',
+  best: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.500c0 3.5 1.5 5 4 5M17 5h3.500c0 3.5-1.5 5-4 5M12 14v4M8 21h8M9.5 18h5"/>',
+  review: '<path d="M2 12s3.5-6.5 10-6.500S22 12 22 12s-3.5 6.5-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  opening: '<path d="M12 6.500C10 5 6.5 4.5 3 5v13.500c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.500V5c-3.5-.5-7 0-9 1.500zM12 6.500V20"/>',
+  ending: '<path d="M5 21V4M5 4h14l-3.5 4.500L19 13H5"/>',
+  folder: '<path d="M3 6h6l2 2.500h10V19H3z"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.500v3M12 18.500v3M2.5 12h3M18.5 12h3M5.3 5.300l2.1 2.100M16.6 16.600l2.1 2.100M5.3 18.700l2.1-2.100M16.6 7.400l2.1-2.1"/>',
+};
+const CAT_ICON = { [CATS[0]]: 'best', [CATS[1]]: 'review', [CATS[2]]: 'opening', [CATS[3]]: 'ending' };
+function renderSide() {
+  const count = {};
+  for (const g of library()) count[g.cat] = (count[g.cat] || 0) + 1;
+  const item = (act, icon, name, { n = 0, on = false, end = false } = {}) =>
+    `<button data-act="${act}" data-name="${esc(name)}" class="${icon}${end ? ' end' : ''}" aria-label="${esc(name)}${n ? `, ${n}` : ''}"${on ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${esc(name)}</span>${n ? `<em>${n}</em>` : ''}</button>`;
+  $('side').innerHTML = item('home', 'home', 'Accueil', { on: !$('home').hidden })
+    + (online ? '' : item('games', 'games', 'Parties chess.com')) + item('paste', 'paste', 'Coller un PGN') + '<hr>'
+    + allCats().map(c => item('cat', CAT_ICON[c] || 'folder', c, { n: count[c] })).join('')
+    + item('settings', 'gear', 'Réglages', { end: true });
+}
+$('side').onclick = e => {
+  const d = e.target.closest('button')?.dataset;
+  if (!d) return;
+  if (step >= 0) endTour();
+  setAuto(false);
+  if (d.act === 'home') $('brand').onclick();
+  else if (d.act === 'games') $('homegames').onclick();
+  else if (d.act === 'paste') pick('pgn');
+  else if (d.act === 'settings') $('settings').onclick();
+  else { libCat = d.name; pick('lib'); }
 };
 
 /* ---------- Réglages et guide ---------- */
@@ -753,19 +790,15 @@ function showHome() {
   const done = new Set(list.map(g => g.pgn));
   $('homelast').hidden = $('homemine').hidden = !mine.length;
   $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
-  const cats = new Map();
-  for (const g of library()) cats.set(g.cat, (cats.get(g.cat) || 0) + 1);
-  $('homecats').hidden = !cats.size;
-  $('homecatlist').innerHTML = [...cats].map(([c, n]) => `<button data-cat="${esc(c)}">${esc(c)} (${n})</button>`).join('');
   $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
-  $('home').hidden = false; document.querySelector('main').hidden = true;
+  $('home').hidden = false; document.querySelector('main').hidden = true; renderSide();
   // Recharge les parties du compte lié, au plus une fois par minute.
   if (!online && user && !loading && Date.now() - loadedAt > 60000) link(user);
 }
 function hideHome() {
   if ($('home').hidden) return;
-  $('home').hidden = true; document.querySelector('main').hidden = false;
+  $('home').hidden = true; document.querySelector('main').hidden = false; renderSide();
   if (S.game) render();
   maybeTour();
 }
@@ -777,7 +810,6 @@ $('homeform').onsubmit = e => {
   if (user) link(user);
 };
 $('homegames').onclick = () => { tab('site'); $('new').onclick(); };
-$('homecatlist').onclick = e => { const c = e.target.closest('button')?.dataset.cat; if (c) { libCat = c; pick('lib'); } };
 $('homepgn').onclick = () => pick('pgn');
 $('homelast').onclick = () => openFound(0, err => { $('homemsg').textContent = pgnError(err); });
 $('homefound').onclick = e => {
@@ -793,6 +825,7 @@ $('homelist').onclick = e => {
 $('dialog').addEventListener('close', () => { if (!$('home').hidden) showHome(); });
 $('homeboard').innerHTML = ['bk', '', 'br', '', '', '', 'bp', '', 'wq', 'bp', '', '', 'wn', '', '', 'wp', '', '', 'bb', '', '', 'wk', '', 'wr', '']
   .map((p, i) => `<div class="sq${i % 2 ? ' d' : ''}">${p ? `<div class="pc ${p}" style="--i:${i % 7}"></div>` : ''}</div>`).join('');
+renderSide();
 if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
