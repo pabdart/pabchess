@@ -11,7 +11,7 @@ import { sanFr } from './analysis.js';
 import { captures } from './captures.js';
 import { flagCode, flagHtml } from './flags.js';
 import { MODES, checksBy, draw, goodSeed, hasMode, modeWin, startFen } from './modes.js';
-import { Lichess, PACES, ending, plainMove } from './lichess.js';
+import { Lichess, PACES, ending, plainMove, cleanName, readChallenge } from './lichess.js';
 
 const $ = id => document.getElementById(id);
 const other = c => c === 'w' ? 'b' : 'w';
@@ -181,6 +181,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   let seeking = null;  // recherche en cours : { stop, at }
   let following = null; // partie suivie : { id, stop }
   let sayWorld = '';
+  // Lichess n'ouvre qu'un flux d'événements par compte : un seul onglet l'écoute, et une recherche passe devant.
+  const alone = (run, options) => navigator.locks ? navigator.locks.request('lichess', options, run) : run();
   const worldNote = t => { sayWorld = t; renderWorld(); };
   function stopSeek() { seeking?.stop.abort(); seeking = null; renderWorld(); }
   function unfollow() { following?.stop.abort(); following = null; }
@@ -188,17 +190,18 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     note('');
     if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
     if (seeking || !li.on) return;
+    dare?.stop.abort();
     const s = seeking = { stop: new AbortController(), at: Date.now() };
     opponent = 'world'; sayWorld = '';
     store.set('lipace', $('wpace').value); store.set('lirated', $('wrated').checked);
     renderLobby();
     try {
-      const id = await li.seek({ pace: $('wpace').value, rated: $('wrated').checked }, s.stop.signal);
+      const id = await alone(() => li.seek({ pace: $('wpace').value, rated: $('wrated').checked }, s.stop.signal), { steal: true });
       if (seeking !== s) return;
       seeking = null; follow(id);
     } catch (err) {
       if (seeking !== s) return;
-      seeking = null; worldNote(err.message); renderLobby();
+      s.stop.abort(); seeking = null; worldNote(err.name === 'AbortError' ? 'La recherche a été reprise dans un autre onglet.' : err.message); renderLobby();
     }
   }
   // Suit la partie jusqu'à sa fin, en rouvrant la liaison si elle est coupée.
@@ -266,8 +269,6 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       // Points gagnés ou perdus, affichés avec le résultat.
       const now = li.me[g?.speed]?.elo;
       if (g?.rated && g.elo && now && M === g) { M.gain = now - M.elo; M.now = now; render(); }
-      const best = ['rapid', 'classical'].filter(k => li.me[k]).sort((a, b) => li.me[b].games - li.me[a].games)[0];
-      if (best) { li.me.better = { speed: best, percent: await li.percentile(best) }; store.set('lichess', li.me); }
     } catch (err) { if (!li.on) sayWorld = err.message; }
     renderWorld(); loadTeam(true); ranked?.();
   }
@@ -276,15 +277,13 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     box.hidden = opponent !== 'world';
     $('woffline').hidden = !online; $('wlogin').hidden = online || li.on; $('wready').hidden = online || !li.on;
     $('wmsg').textContent = sayWorld; $('wmsg').hidden = !sayWorld;
-    $('wform').hidden = Boolean(seeking); $('wseek').hidden = !seeking;
-    renderTeam(); loadTeam();
+    $('wform').hidden = Boolean(seeking || dare); $('mwait').hidden = !dare; $('mwaittext').textContent = dare ? `Défi envoyé à ${dare.name}, en attente de sa réponse…` : ''; $('wseek').hidden = !seeking;
+    renderTeam(); loadTeam(); renderMates(); listen();
     if (!li.on) return;
     $('wname').textContent = me.name;
     const SPEED = { rapid: 'Rapide', classical: 'Longue' }, cards = ['rapid', 'classical'].map(k => `<div><dt>${SPEED[k]}</dt><dd>${me[k] ? `${me[k].elo}${me[k].sure ? '' : ' ?'}` : '–'}</dd><small>${me[k] ? `${me[k].games} partie${me[k].games > 1 ? 's' : ''}` : 'pas encore jouée'}</small></div>`);
     $('wpoints').innerHTML = cards.join('');
-    const b = me.better;
-    $('wbetter').textContent = b?.percent != null ? `Mieux classé que ${Math.round(b.percent)} % des joueurs de Lichess en partie ${b.speed === 'rapid' ? 'rapide' : 'longue'}.`
-      : me.rapid || me.classical ? 'Le « ? » veut dire que votre niveau n’est pas encore sûr : il se précise en jouant.' : 'Jouez une partie classée pour obtenir vos points.';
+    $('wbetter').textContent = me.rapid?.sure ? '' : me.rapid || me.classical ? 'Le « ? » veut dire que votre niveau n’est pas encore sûr : il se précise en jouant.' : 'Jouez une partie classée pour obtenir vos points.';
   }
   // Classement des joueurs de PabChess : les membres de l'équipe « pabchess » chez Lichess, avec leurs points.
   let team = null, teamAt = 0; // team : null tant qu'il n'est pas lu, false si l'équipe n'existe pas
@@ -299,12 +298,107 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (!team) return;
     const at = team.findIndex(p => p.id === li.me?.id), ranked = team.filter(p => p.elo).length;
     $('wjoin').hidden = at >= 0 || !li.on;
-    $('wplace').textContent = at < 0 ? (li.on ? 'Inscrivez-vous une fois chez Lichess, puis revenez ici : vous apparaîtrez dans la liste.' : 'Connectez-vous pour y participer.')
+    $('wplace').textContent = at < 0 ? (li.on ? 'Dernière étape : touchez « Rejoindre » sur la page qui s’ouvre, puis revenez ici. À faire une seule fois.' : 'Connectez-vous pour y participer.')
       : team[at].elo ? `Vous êtes ${at + 1}${at ? 'e' : 'er'} sur ${ranked}.` : 'Vous êtes inscrit. Jouez une partie rapide classée pour obtenir votre place.';
-    $('wrank').innerHTML = team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${flagHtml(p.flag)}${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
+    $('wrank').innerHTML = team.length ? table(['', 'Joueur', 'Elo', 'Parties', ''], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${flagHtml(p.flag)}${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td><td>${addHtml(p)}</td></tr>`)) : '';
   }
   // Au retour de la page d'inscription, la liste est relue.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && team && li.on && !team.some(p => p.id === li.me.id)) loadTeam(true); });
+
+  /* ---------- Amis du jeu en ligne ---------- */
+  // Mes amis, gardés sur cet appareil : [{ id, name, elo, sure, flag }].
+  const mates = () => store.get('mates', []), isMate = id => mates().some(f => f.id === id);
+  let here = new Map(), hereAt = 0, cardsAt = 0;
+  const addHtml = p => p.id === li.me?.id || !li.on ? '' : isMate(p.id) ? '<span class="ismate" title="Dans vos amis">✓</span>' : `<button type="button" class="plus" data-add="${esc(p.id)}" aria-label="Ajouter ${esc(p.name)} en ami" title="Ajouter en ami">+</button>`;
+  const STATE = { online: 'en ligne', playing: 'en partie' };
+  function matesHtml() {
+    const order = { online: 0, playing: 1 }, rank = f => order[here.get(f.id)] ?? 2;
+    return [...mates()].sort((a, b) => rank(a) - rank(b) || b.elo - a.elo).map(f => {
+      const s = here.get(f.id), guest = Array.isArray(team) && !team.some(p => p.id === f.id);
+      return `<li><i class="lamp ${s ?? ''}"></i><span><b>${flagHtml(f.flag)}${esc(f.name)}</b><small>${f.elo ? `Elo ${f.elo}${f.sure ? '' : ' ?'}, ` : ''}${STATE[s] ?? 'hors ligne'}${guest ? ', pas dans le classement' : ''}</small></span><button type="button" data-dare="${esc(f.id)}"${dare || active() && !solo() ? ' disabled' : ''}>Défier</button><button type="button" class="x" data-unmate="${esc(f.id)}" aria-label="Retirer ${esc(f.name)}">✕</button></li>`;
+    }).join('');
+  }
+  function renderMates() {
+    $('matelist').innerHTML = matesHtml(); $('matenone').hidden = mates().length > 0;
+    $('matenames').innerHTML = (team || []).filter(p => p.id !== li.me?.id && !isMate(p.id)).map(p => `<option value="${esc(p.name)}">`).join('');
+    ranked?.();
+  }
+  const keepMate = p => store.set('mates', [{ id: p.id, name: p.name, elo: p.elo, sure: p.sure, flag: p.flag }, ...mates().filter(f => f.id !== p.id)].slice(0, 100));
+  async function addMate(text) {
+    const id = cleanName(text);
+    if (!id) return sayMate('Ce nom n’est pas valable.');
+    if (id === li.me?.id) return sayMate('C’est votre propre nom.');
+    if (isMate(id)) return sayMate('Ce joueur est déjà dans vos amis.');
+    try {
+      const p = (team || []).find(x => x.id === id) ?? (await li.users([id]))[0];
+      if (!p) return sayMate('Aucun joueur ne porte ce nom.');
+      keepMate(p); sayMate(`${p.name} est dans vos amis.`); $('matename').value = '';
+      renderTeam(); renderMates(); loadMates(true);
+    } catch (err) { sayMate(err.message); }
+  }
+  const sayMate = t => { $('matemsg').textContent = t; };
+  // Relit qui est connecté (toutes les 30 s au plus) et les points (toutes les 5 min).
+  async function loadMates(force) {
+    const ids = mates().map(f => f.id), now = Date.now();
+    if (online || !li.on || !ids.length || document.hidden || (!force && now - hereAt < 28000)) return;
+    hereAt = now;
+    try {
+      here = await li.status(ids);
+      if (now - cardsAt > 300000) { cardsAt = now; const cards = new Map((await li.users(ids)).map(p => [p.id, p])); store.set('mates', mates().map(f => cards.has(f.id) ? { ...f, ...cards.get(f.id), games: undefined } : f)); }
+    } catch { return; }
+    renderMates();
+  }
+  setInterval(() => { if ($('matelist').offsetParent || $('elobox').offsetParent) loadMates(); }, 5000);
+  // Boutons des listes, ici et sur l'accueil.
+  function mateClick(e) {
+    const d = e.target.closest('button')?.dataset;
+    if (d?.add) addMate(d.add);
+    else if (d?.unmate) { store.set('mates', mates().filter(f => f.id !== d.unmate)); sayMate(''); renderTeam(); renderMates(); }
+    else if (d?.dare) challengeMate(mates().find(f => f.id === d.dare));
+  }
+  let dare = null; // défi envoyé : { id, name, stop }
+  async function challengeMate(f) {
+    if (!f || !li.on || dare) return;
+    if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
+    stopSeek();
+    const d = dare = { ...f, stop: new AbortController() };
+    opponent = 'world'; sayWorld = ''; showPage('play'); render();
+    try {
+      const id = await li.challenge(f.name, { pace: $('wpace').value, rated: $('wrated').checked }, d.stop.signal);
+      if (dare !== d) return;
+      dare = null; follow(id);
+    } catch (err) {
+      if (dare !== d) return;
+      dare = null; worldNote(err.name === 'AbortError' ? '' : err.message);
+    }
+    renderLobby();
+  }
+  // Défis reçus, tant que PabChess est ouvert et qu'aucune partie en ligne n'est en cours.
+  let ear = null;
+  function listen() {
+    const want = !online && li.on && !seeking && !(world() && active());
+    if (want === Boolean(ear)) return;
+    if (!want) { ear.abort(); ear = null; if (offer?.li) closeOffer(); return; }
+    const mine = ear = new AbortController();
+    (async () => {
+      while (ear === mine) {
+        const turn = new AbortController(), quit = () => turn.abort();
+        mine.signal.addEventListener('abort', quit);
+        try { await alone(() => li.hear(heard, turn.signal), { signal: mine.signal }); } catch (err) { if (err.status === 401 && ear === mine) { ear = null; return renderLobby(); } }
+        turn.abort(); mine.signal.removeEventListener('abort', quit);
+        await new Promise(r => setTimeout(r, 5000));
+      }
+    })();
+  }
+  function heard(e) {
+    if ((e.type === 'challengeCanceled' || e.type === 'challengeDeclined') && offer?.li === e.challenge?.id) return closeOffer();
+    const c = readChallenge(e, li.me?.id);
+    if (!c || offer || (active() && !solo())) return;
+    openOffer({ li: c.id, name: c.name, color: c.color, info: `${c.time}, partie ${c.rated ? 'classée' : 'amicale'}${c.elo ? `, Elo ${c.elo}` : ''}` });
+  }
+  async function takeChallenge(id, yes) {
+    try { await li.reply(id, yes); if (!yes) return; dare?.stop.abort(); dare = null; stopSeek(); opponent = 'world'; follow(id); } catch (err) { if (yes) { opponent = 'world'; showPage('play'); worldNote(err.status === 404 ? 'Ce défi n’est plus disponible.' : err.message); render(); } }
+  }
   setInterval(() => { if (seeking) { const s = Math.floor((Date.now() - seeking.at) / 1000); $('wwait').textContent = `Recherche d’un adversaire… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 500);
 
   /* ---------- Liaison avec l'adversaire ---------- */
@@ -491,7 +585,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     offer = o;
     o.timer = setTimeout(() => answer(false), 60000);
     $('offertext').innerHTML = `<b>${esc(o.name)}</b> vous défie`;
-    $('offerinfo').textContent = `${TIMES[o.time]}${modeName(o.mode)}, ${{ w: 'vous jouez les Noirs', b: 'vous jouez les Blancs', r: 'couleurs au hasard' }[o.color]}`;
+    $('offerinfo').textContent = `${o.info ?? TIMES[o.time] + modeName(o.mode)}, ${{ w: 'vous jouez les Noirs', b: 'vous jouez les Blancs', r: 'couleurs au hasard' }[o.color]}`;
     $('offer').showPopover();
     document.title = `♟ ${o.name} vous défie`;
   }
@@ -500,6 +594,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     const o = offer;
     if (!o) return;
     closeOffer();
+    if (o.li) return void takeChallenge(o.li, yes);
     if (!yes) return void send(o.conn, { t: 'refuse' });
     const white = o.color === 'r' ? Math.random() < 0.5 : o.color === 'w', id = crypto.randomUUID(), n = draw(o.mode);
     if (!send(o.conn, { t: 'accept', ...hello(), id, white, mode: o.mode, seed: n })) return;
@@ -546,7 +641,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       if (M.mode === 'echecs3') $('mtext').textContent += (n => ` Échecs donnés : Blancs ${n.w}, Noirs ${n.b}.`)(checksBy(c));
       else if (special() && !$('mtext').textContent) $('mtext').textContent = `${MODES[M.mode].name}. ${MODES[M.mode].text}`;
       $('mcard').className = r ? (r.r === 'd' ? 'draw' : r.r === M.me ? 'win' : 'loss') : '';
-      $('mbuttons').innerHTML = r ? (M.pgn ? btn('analyse', 'Analyser la partie', 'primary') : '') + btn('again', world() ? 'Autre adversaire' : 'Revanche') + btn('leave', 'Nouvelle partie')
+      $('mbuttons').innerHTML = r ? (M.pgn ? btn('analyse', 'Analyser la partie', 'primary') : '') + (world() && M.opp.who && !isMate(M.opp.who) ? btn('mate', 'Ajouter en ami') : '') + btn('again', world() ? 'Autre adversaire' : 'Revanche') + btn('leave', 'Nouvelle partie')
         : M.drawFrom === other(M.me) ? btn('drawyes', 'Accepter la nulle', 'primary') + btn('drawno', 'Refuser')
         : (M.sure ? btn('resign', 'Confirmer l’abandon', 'primary') + btn('unsure', 'Continuer') : btn('sure', M.moves.length < 2 ? 'Annuler la partie' : 'Abandonner'))
           + (M.gone && Date.now() >= M.gone ? btn('claim', 'Réclamer la victoire', 'primary') : '') + (['friend', 'lichess'].includes(M.kind) && !M.lost && !M.drawFrom && M.moves.length > 1 ? btn('draw', 'Proposer la nulle') : '')
@@ -624,7 +719,11 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     $('wconnect').disabled = true; worldNote('');
     try { if (await li.login()) points(0); } catch (err) { worldNote(err.message); } finally { $('wconnect').disabled = false; renderLobby(); }
   };
-  $('wout').onclick = async () => { if (active() && world()) return; stopSeek(); try { await li.logout(); worldNote(''); } catch { worldNote('Déconnecté ici. Lichess n’a pas répondu : vous pouvez aussi retirer l’accès de PabChess dans vos réglages Lichess.'); } renderLobby(); };
+  $('wout').onclick = async () => { if (active() && world()) return; stopSeek(); dare?.stop.abort(); dare = null; try { await li.logout(); worldNote(''); } catch { worldNote('Déconnecté ici. Lichess n’a pas répondu : vous pouvez aussi retirer l’accès de PabChess dans vos réglages Lichess.'); } renderLobby(); };
+  $('matelist').onclick = $('wrank').onclick = mateClick;
+  $('mateform').onsubmit = e => { e.preventDefault(); addMate($('matename').value); };
+  $('matename').oninput = () => sayMate('');
+  $('mcancel').onclick = () => { dare?.stop.abort(); dare = null; renderLobby(); };
   $('tosolo').onclick = () => { opponent = 'solo'; note(''); render(); };
   $('toai').onclick = () => { opponent = 'ai'; note(''); render(); };
   $('tofriend').onclick = () => { opponent = 'friend'; note(''); render(); };
@@ -665,6 +764,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     else if (act === 'analyse') analyse(M.pgn ?? pgn());
     else if (act === 'undo' && solo()) { M.moves.pop(); M.chess = chessOf(M.moves, M.start); M.result = null; M.pgn = undefined; save(); render(); }
     else if (act === 'restart') startSolo(M.mode);
+    else if (act === 'mate') addMate(M.opp.who).then(() => { note($('matemsg').textContent); render(); });
     else if (act === 'leave') { M = null; save(); render(); }
     else if (act === 'again') {
       if (world()) { M = null; save(); render(); seek(); }
@@ -694,5 +794,6 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     li.back().then(() => { sayWorld = ''; points(0); }, err => { sayWorld = err.message; }).finally(renderLobby);
   }
   return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; renderPlayers(); }, redraw: renderPlayers,
-    standing: () => ({ on: li.on, me: li.me, team }), loadStanding: () => { if (li.on) loadTeam(false, true); } };
+    standing: () => ({ on: li.on, me: li.me, team }), loadStanding: () => { if (li.on) { loadTeam(false, true); loadMates(); } },
+    addHtml, matesHtml, mateClick, codeFriends: friends };
 }

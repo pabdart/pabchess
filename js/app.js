@@ -1094,19 +1094,29 @@ function renderMe() {
   $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
 // Classement en ligne : mon Elo chez Lichess, mes derniers résultats et les premiers joueurs de PabChess.
+let eloView = 'rank';
 function renderElo() {
   const { on, me, team } = play?.standing() ?? {}, k = me?.rapid || !me?.classical ? 'rapid' : 'classical', mine = me?.[k];
   const last = store.get('liresults', []).slice(-5), at = team ? team.findIndex(p => p.id === me?.id) : -1;
+  const friends = eloView === 'mates', codes = friends && !online ? play?.codeFriends() ?? [] : [];
+  for (const b of $('elotabs').children) b.setAttribute('aria-pressed', b.dataset.view === eloView);
   $('eloplay').hidden = online;
-  $('eloplay').textContent = on ? 'Jouer en ligne' : 'Me connecter avec Lichess';
+  $('eloplay').textContent = !on ? 'Me connecter avec Lichess' : friends ? 'Ajouter un ami' : 'Jouer en ligne';
+  if (friends && !online) {
+    const list = on ? play.matesHtml() : '';
+    $('elobox').innerHTML = `<ul class="mates">${list}${codes.map(f => `<li><i class="lamp"></i><span><b>${esc(f.name)}</b><small>Ami par code</small></span><button data-code>Défier</button></li>`).join('')}</ul>` + (list || codes.length ? '' : `<p>${on ? 'Ajoutez des joueurs pour voir qui est en ligne et les défier.' : 'Connectez-vous pour ajouter des amis, voir qui est en ligne et les défier.'}</p>`);
+    return;
+  }
   $('elobox').innerHTML = online ? '<p>Le jeu en ligne fonctionne sur le site et dans l’extension PabChess.</p>'
     : !on ? '<p>Jouez contre le monde entier et suivez votre Elo ici.</p>'
     : `<p class="elo"><b>${mine ? mine.elo + (mine.sure ? '' : ' ?') : '–'}</b><span>${mine ? `Elo ${k === 'rapid' ? 'rapide' : 'longue'}, ${mine.games} partie${mine.games > 1 ? 's' : ''}` : 'Jouez une partie classée pour obtenir votre Elo'}</span></p>`
-      + (me.better?.percent != null ? `<p>Mieux classé que ${Math.round(me.better.percent)} % des joueurs</p>` : '')
+      + (team?.length ? `<p>${at < 0 ? 'Vous n’êtes pas encore inscrit au classement.' : mine ? `${at + 1}${at ? 'e' : 'er'} sur ${team.filter(p => p.elo).length} joueurs PabChess` : ''}</p>` : '')
       + (last.length ? `<p class="form">${last.map(g => pill(g.r === 'd' ? 'draw' : g[g.r].p === store.get('pid', '') ? 'win' : 'loss')).join('')}</p>` : '')
-      + (team?.length ? `<ol class="top">${team.map((p, i) => [p, i]).filter(([, i]) => i < 5 || i === at).map(([p, i]) => `<li${i === at ? ' class="me"' : ''}><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span><b>${esc(p.name)}</b><em>${p.elo || '–'}</em></li>`).join('')}</ol>` : '');
+      + (team?.length ? `<ol class="top">${team.map((p, i) => [p, i]).filter(([, i]) => i < 5 || i === at).map(([p, i]) => `<li${i === at ? ' class="me"' : ''}><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span><b>${esc(p.name)}</b><em>${p.elo || '–'}</em>${play.addHtml(p)}</li>`).join('')}</ol>` : '');
 }
-$('eloplay').onclick = () => $('homeworld').onclick();
+$('elotabs').onclick = e => { const v = e.target.closest('button')?.dataset.view; if (v) { eloView = v; renderElo(); play?.loadStanding(); } };
+$('elobox').onclick = e => { if (e.target.closest('[data-code]')) $('homefriend').onclick(); else play?.mateClick(e); };
+$('eloplay').onclick = () => { $('homeworld').onclick(); if (eloView === 'mates' && play.standing().on) { $('mateform').scrollIntoView({ block: 'center' }); $('matename').focus(); } };
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
 $('homesolo').onclick = () => play.startSolo();
 $('homeworld').onclick = () => { $('toworld').onclick(); showPlay(); };

@@ -747,5 +747,15 @@ body.still #brand{transition:none}
 @keyframes brokenl{to{transform:rotate(-16deg) translateX(-14%)}}@keyframes brokenr{to{transform:rotate(16deg) translateX(14%)}}
 
 @media(min-width:1001px){[data-colors=orange] #floats .flute{left:11%;top:130px}[data-colors=orange] #floats .rose{right:5%;top:96px}[data-colors=orange] #floats .mask{top:248px!important;width:140px}[data-colors=orange] #floats i:nth-of-type(2){right:5%}#floats b:nth-child(1){top:140px}#floats b:nth-child(2){top:130px}#floats i:nth-of-type(3){left:21%;top:250px}#floats i:nth-of-type(4){right:21%;top:255px}}
+/* Amis du jeu en ligne */
+.mates{list-style:none;margin:0;padding:0}.mates li{display:flex;align-items:center;gap:10px;min-height:56px}#matelist li{border-bottom:1px solid var(--line)}
+.mates span{flex:1;min-width:0}.mates b,.mates small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mates small{opacity:.8}.mates .flag{margin-right:6px}
+.mates button{min-height:40px;padding:0 14px}.mates button:disabled{opacity:.45}#elobox .mates .x{display:none}
+.lamp{flex:none;width:12px;height:12px;border-radius:50%;background:#8f93b8}.lamp.online{background:#35c46a}.lamp.playing{background:#f2a31b}
+.plus{min-width:36px;min-height:36px;padding:0;border-radius:50%;font-size:20px;line-height:1}.ismate{display:inline-block;width:36px;text-align:center;font-weight:800}
+#matesbox{margin:22px 0}#matesbox .hint{margin-top:10px}#mateform{margin-top:14px}#mateform label{display:block;font-weight:600;margin-bottom:6px}#mateform input{flex:1;min-width:0}#matemsg:not(:empty){margin:8px 0 0;font-weight:600}
+#mwait{display:grid;gap:12px;padding:20px;border-radius:24px;background:var(--fill)}#mwait[hidden]{display:none}#mwait p{margin:0}#mwaittext{font-size:19px;font-weight:800}
+#elotabs{display:flex;gap:4px;padding:4px;border-radius:22px;background:#0000002e}#home #elotabs button{flex:1;min-height:38px;padding:0 10px;background:none;box-shadow:none;font-weight:700}#home #elotabs [aria-pressed=true]{background:#ffffff33}
+.top li{grid-template-columns:30px minmax(0,1fr) auto auto}#home .top .plus,#home .top .ismate{width:32px;min-width:32px;min-height:32px}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

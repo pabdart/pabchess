@@ -39,6 +39,16 @@ const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').rep
 const secret = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 export const challengeOf = async verifier => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
 
+const card = ({ id, username, name, perfs, profile }) => { const p = perfs?.rapid, on = p?.games > 0; return { id, name: username ?? name ?? id, elo: on ? p.rating : 0, games: p?.games ?? 0, sure: !p?.prov, flag: profile?.flag }; };
+// Nom de joueur accepté par Lichess, en minuscules, ou null.
+export const cleanName = s => (n => /^[a-z0-9][a-z0-9_-]{1,29}$/.test(n) ? n : null)(String(s).trim().replace(/^@/, '').toLowerCase());
+// Défi reçu, prêt à afficher, ou null si PabChess ne sait pas y jouer.
+export function readChallenge(e, me) {
+  const c = e.challenge, t = c?.timeControl, side = { white: 'w', black: 'b' }[c?.color] ?? 'r';
+  if (e.type !== 'challenge' || !c.challenger || c.challenger.id === me || (c.variant?.key ?? 'standard') !== 'standard' || t?.type !== 'clock' || (e.compat ?? c.compat)?.board === false) return null;
+  return { id: c.id, from: c.challenger.id, name: c.challenger.name, elo: c.challenger.rating, color: side, rated: Boolean(c.rated), time: `${Math.round(t.limit / 6) / 10} min${t.increment ? ` + ${t.increment} s` : ''}`.replace('.', ',') };
+}
+
 export class LichessError extends Error { constructor(message, status) { super(message); this.status = status; } }
 
 // Adresse de retour pour l'extension : Lichess n'accepte pas les adresses chrome-extension://.
@@ -68,10 +78,10 @@ export class Lichess {
   constructor(store, host = 'https://lichess.org') { this.store = store; this.host = host; this.me = store.get('lichess', null); }
   get on() { return Boolean(this.me?.token); }
 
-  async call(path, { method = 'GET', form, signal } = {}) {
+  async call(path, { method = 'GET', form, text, signal } = {}) {
     let r;
     try {
-      r = await fetch(this.host + path, { method, signal, headers: this.on ? { Authorization: `Bearer ${this.me.token}` } : {}, body: form && new URLSearchParams(form) });
+      r = await fetch(this.host + path, { method, signal, headers: this.on ? { Authorization: `Bearer ${this.me.token}` } : {}, body: text ?? (form && new URLSearchParams(form)) });
     } catch (err) { if (err.name === 'AbortError') throw err; throw new LichessError('Lichess ne répond pas. Vérifiez votre connexion internet.', 0); }
     if (r.ok) return r;
     if (r.status === 401) { this.forget(); throw new LichessError('Votre connexion à Lichess a expiré. Reconnectez-vous.', 401); }
@@ -114,13 +124,15 @@ export class Lichess {
     this.me = { ...this.me, id: a.id, name: a.username, flag: a.profile?.flag ?? '', rapid: perf(a.perfs?.rapid), classical: perf(a.perfs?.classical) };
     this.store.set('lichess', this.me);
   }
-  // Part des joueurs de Lichess moins bien classés, ou null si le classement n'est pas encore sûr.
-  async percentile(speed) { const d = await (await this.call(`/api/user/${encodeURIComponent(this.me.id)}/perf/${speed}`)).json(); return Number.isFinite(d.percentile) && !d.perf?.glicko?.provisional ? d.percentile : null; }
   // Joueurs de PabChess, du mieux classé au moins bien classé ; false si l'équipe n'existe pas.
+  // Fiches de plusieurs joueurs (300 au plus) ; un nom inconnu est simplement absent.
+  async users(ids) { return ids.length ? (await (await this.call('/api/users', { method: 'POST', text: ids.join(',') })).json()).filter(u => !u.disabled).map(card) : []; }
+  // Joueurs connectés en ce moment : Map identifiant → 'online' ou 'playing'.
+  async status(ids) { return new Map(ids.length ? (await (await this.call(`/api/users/status?ids=${ids.map(encodeURIComponent).join(',')}`)).json()).filter(u => u.online || u.playing).map(u => [u.id, u.playing ? 'playing' : 'online']) : []); }
   async team(id = 'pabchess') {
     const list = [];
     try { await readLines((await this.call(`/api/team/${id}/users?full=true`)).body, u => { if (u.title !== 'BOT' && !u.disabled) list.push(u); }); } catch (err) { if (err.status === 404) return false; throw err; }
-    return list.map(({ id, username, name, perfs, profile }) => { const p = perfs?.rapid, on = p?.games > 0; return { id, name: username ?? name ?? id, elo: on ? p.rating : 0, games: p?.games ?? 0, sure: !p?.prov, flag: profile?.flag }; }).sort((a, b) => b.elo - a.elo);
+    return list.map(card).sort((a, b) => b.elo - a.elo);
   }
   // Drapeau choisi par un joueur sur son profil, s'il en a un.
   async flag(id) { return (await (await this.call(`/api/user/${encodeURIComponent(id)}`)).json()).profile?.flag ?? ''; }
@@ -154,6 +166,20 @@ export class Lichess {
       return await Promise.race([game, ask().then(() => game)]);
     } finally { signal.removeEventListener('abort', quit); stop.abort(); }
   }
+  // Défie un joueur et attend sa réponse ; rend l'identifiant de la partie. signal retire le défi.
+  async challenge(name, { pace, rated, color = 'random' }, signal) {
+    const [min, inc] = pace.split('+');
+    let id, done;
+    try {
+      const r = await this.call(`/api/challenge/${encodeURIComponent(name)}`, { method: 'POST', signal, form: { rated, color, variant: 'standard', 'clock.limit': min * 60, 'clock.increment': inc, keepAliveStream: true } });
+      await readLines(r.body, e => { id ??= (e.challenge ?? e).id; done = e.done ?? done; });
+    } catch (err) { if (signal.aborted && id) this.call(`/api/challenge/${id}/cancel`, { method: 'POST' }).catch(() => {}); throw err; }
+    if (done === 'accepted' && id) return id;
+    throw new LichessError(done === 'declined' ? `${name} a refusé le défi.` : `${name} n’a pas répondu au défi.`, 0);
+  }
+  // Écoute les défis reçus, jusqu'à la coupure ou à l'arrêt par signal.
+  async hear(on, signal) { await readLines((await this.call('/api/stream/event', { signal })).body, on); }
+  async reply(id, yes) { await this.call(`/api/challenge/${id}/${yes ? 'accept' : 'decline'}`, { method: 'POST' }); }
   // Suit une partie ; on(événement) reçoit gameFull, gameState et opponentGone.
   async follow(id, on, signal) { await readLines((await this.call(`/api/board/game/stream/${id}`, { signal })).body, on); }
   async act(id, what) { await this.call(`/api/board/game/${id}/${what}`, { method: 'POST' }); }

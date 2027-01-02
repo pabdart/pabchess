@@ -56,7 +56,7 @@
       <div id="homemine" hidden><ul id="homefound" class="homelist"></ul></div>
     </article>
     <article id="elocard">
-      <h2>Classement en ligne</h2>
+      <div id="elotabs" role="group" aria-label="Jeu en ligne"><button data-view="rank" aria-pressed="true">Classement</button><button data-view="mates" aria-pressed="false">Amis</button></div>
       <div id="elobox"></div>
       <button id="eloplay"></button>
     </article>
@@ -185,6 +185,16 @@
             <button class="primary">Trouver un adversaire</button>
           </form>
           <div id="wseek" hidden><p id="wwait" role="status">Recherche d’un adversaire…</p><p class="hint">Gardez PabChess ouvert : la partie commencera toute seule.</p><button id="wcancel">Annuler</button></div>
+          <div id="mwait" hidden><p id="mwaittext" role="status"></p><p class="hint">Gardez PabChess ouvert : la partie commencera dès que votre ami accepte.</p><button id="mcancel">Annuler le défi</button></div>
+          <section id="matesbox" aria-labelledby="matestitle">
+            <h2 id="matestitle">Amis</h2>
+            <p id="matenone">Ajoutez un joueur avec le bouton + du classement, ou avec son nom Lichess.</p>
+            <ul id="matelist" class="mates"></ul>
+            <form id="mateform"><label for="matename">Ajouter un ami</label>
+              <div class="row"><input id="matename" list="matenames" placeholder="Nom Lichess" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="31" required><button>Ajouter</button></div>
+              <datalist id="matenames"></datalist><p id="matemsg" role="status"></p></form>
+            <p class="hint">« Défier » utilise la cadence choisie plus haut. Vous recevez les défis tant que PabChess est ouvert.</p>
+          </section>
           <h2>Votre Elo en ligne</h2>
           <dl id="wpoints"></dl>
           <p id="wbetter"></p>
@@ -196,7 +206,7 @@
           <p id="wplace"></p>
           <a id="wjoin" href="https://lichess.org/team/pabchess" target="_blank" rel="noopener noreferrer" hidden>Rejoindre le classement</a>
           <div id="wrank"></div>
-          <p class="hint">Les joueurs inscrits au classement, d’après leurs parties rapides classées (10 à 15 minutes) chez Lichess. Votre nom et vos points y sont visibles par tous.</p>
+          <p class="hint">Seulement les joueurs venus de PabChess et inscrits ici, d’après leurs parties rapides classées. Votre nom et vos points y sont visibles par tous.</p>
         </div>
       </div>
       <div id="solobox" hidden>
