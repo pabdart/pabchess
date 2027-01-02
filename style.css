@@ -119,6 +119,7 @@ progress{width:100%;height:10px;margin-top:8px;accent-color:var(--accent)}
 
 
 #elonote{margin-top:8px}
+#coach .tip{opacity:.9}#lessons{margin-top:18px}#lessons h3{margin:10px 0 4px;font-size:15px}#lessons ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}#lessons small{margin-left:8px}#lessons p{margin:4px 0 8px}#lessons span{display:flex;gap:8px;flex-wrap:wrap}
 #level{margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--fill)}
 #level strong{font-size:24px;font-weight:800}
 #batch{width:100%;margin-top:10px}

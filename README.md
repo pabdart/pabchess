@@ -20,6 +20,7 @@ L'application est un site statique : elle fonctionne aussi sur GitHub Pages ou t
 | `js/engine.js` | Stockfish dans des Web Workers |
 | `js/chesscom.js` | Import par l'API publique de chess.com |
 | `js/board.js` | Échiquier |
+| `js/ideas.js`, `js/coach.js` | Idées tactiques et plans d'un coup, et leurs explications |
 | `js/voice.js` | Commentaire parlé (synthèse vocale du navigateur) |
 | `js/app.js` | Interface |
 

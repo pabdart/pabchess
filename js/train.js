@@ -255,6 +255,7 @@ export function setupTrain({ store, still, mistakes, goodMove, openMistake }) {
   };
   return {
     open(m) { if (m === 'path' || !T) showMap(); else renderStats(), renderGame(); },
+    theme(t) { mode = 'theme'; $('ttheme').value = t; next(); scrollTo(0, 0); },
     setTheme(t) { $('drill').dataset.board = $('mapworlds').dataset.board = t; },
     summary() { const d = get(); const l = levelInfo(currentLevel(d.path)); return d.played ? { level: l.n, tier: l.name, score: d.score, days: streak(d.days, today()) } : null; },
   };

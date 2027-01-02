@@ -18,12 +18,12 @@ function rain(cls, n, colors) {
 export function rainHearts() { if (on() && pink()) rain('', 36); }
 
 const SAY = {
-  win: [['Victoire !', 'Votre roi fait la fête.'], ['Quel talent !', 'Le roi d’en face est tombé de haut.'], ['Bien joué !', 'Les pions dansent en votre honneur.']],
-  loss: [['Perdu !', 'Votre roi a besoin d’une sieste.'], ['Aïe…', 'Les pions d’en face se moquent un peu.'], ['Raté !', 'La revanche sera terrible.']],
+  win: [['Victoire !', 'Votre roi fait la fête.'], ['Victoire !', 'Le roi d’en face est tombé de haut.'], ['Victoire !', 'Les pions dansent en votre honneur.']],
+  loss: [['Défaite', 'Votre roi a besoin d’une sieste.'], ['Défaite', 'Les pions d’en face se moquent un peu.'], ['Défaite', 'La revanche sera terrible.']],
   draw: [['Égalité !', 'Deux rois, aucun gagnant.']],
 };
 const SAY_PINK = {
-  win: [['Irrésistible !', 'Tout le monde craque pour votre roi.'], ['Quel charme !', 'Champagne pour tout le monde.']],
+  win: [['Très coquin ! 🍆', 'Tout le monde craque pour votre roi.'], ['Quel charme !', 'Champagne pour tout le monde.']],
   loss: [['Cœur brisé !', 'Il vous doit un dernier verre.'], ['Râteau !', 'Votre roi rentre seul ce soir.']],
   draw: [['C’est compliqué…', 'Deux rois, et aucun n’a conclu.']],
 };

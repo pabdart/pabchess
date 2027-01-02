@@ -1,5 +1,6 @@
 import { flagEmoji, flagList } from './flags.js';
 import { Chess } from '../vendor/chess.js';
+import { coach, lessons } from './coach.js';
 import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, ratingOf, sanFr, sanSpoken, terminalScore, winProb } from './analysis.js';
 import { analyseAll, stopAll } from './engine.js';
 import { findGame, profile, recentGames } from './chesscom.js';
@@ -115,7 +116,7 @@ function playerHtml(c) {
 
 function renderCoach(m) {
   const buttons = [];
-  let icon = '', title, text = '', line = '', choices = '', keys = '';
+  let icon = '', title, text = '', line = '', choices = '', keys = '', tip = '';
   const ev = evalNow(), fen = fenNow();
   if (S.pv) {
     const { moves, k, n } = S.pv, first = sanFr(moves[0].san);
@@ -139,9 +140,10 @@ function renderCoach(m) {
     text = 'Avancez coup par coup, ou jouez vos propres coups sur l’échiquier pour les faire évaluer.';
     if (nextBad() > 0) buttons.push(['key', myColor() ? 'Voir ma première faute' : 'Aller à la première faute']);
   } else {
-    const e = explain(m);
+    const e = explain(m), c = tell(m);
     icon = badge(m.cls, CLASSES[m.cls].mark);
-    title = e.title; text = e.text;
+    title = e.title; text = m.cls === 'book' || e.text === 'Échec et mat.' ? e.text : c.text || e.text;
+    if (S.retry === null) tip = c.tip;
     if (S.retry !== null) {
       const ok = !BAD.has(m.cls);
       title = ok ? `Bien joué : ${title}` : `Pas encore : ${title}`;
@@ -160,7 +162,7 @@ function renderCoach(m) {
   }
   const score = !S.thinking && S.retry === null && ev ? formatScore(S.pv?.score ?? m?.score ?? whiteScore(ev, fen)) : '';
   $('coach').innerHTML = `${icon || '<span></span>'}<strong>${esc(title)}</strong><span class="score">${score}</span>`
-    + `<p>${esc(text)}</p>` + keys + (line ? `<p class="line">${esc(line)}</p>` : '') + choices
+    + `<p>${esc(text)}</p>` + (tip ? `<p class="tip"><b>Le réflexe :</b> ${esc(tip)}</p>` : '') + keys + (line ? `<p class="line">${esc(line)}</p>` : '') + choices
     + (buttons.length ? `<div class="row">${buttons.map(([a, t]) => `<button data-act="${a}">${t}</button>`).join('')}</div>` : '');
 }
 
@@ -244,6 +246,9 @@ function renderReport() {
     : ratingOf(S.game.headers, 'w') || ratingOf(S.game.headers, 'b') ? 'Niveau estimé d’après les coups, en partant du classement de chaque joueur. Sur une seule partie, c’est un ordre de grandeur.'
     : 'Niveau estimé sur l’échelle Lichess, d’après les coups seuls. Sur une seule partie, c’est un ordre de grandeur.';
   renderLevel();
+  const me = myColor(), todo = (me ? [me] : ['w', 'b']).map(c => [c, lessons(moves, c)]).filter(([, l]) => l.length);
+  $('lessons').hidden = !todo.length;
+  $('lessons').innerHTML = '<h2>À travailler</h2>' + todo.map(([c, list]) => (me ? '' : `<h3>${esc(nameOf(c))}</h3>`) + `<ul>${list.map(x => `<li><b>${cap(x.work)}</b><small>${[x.missed && `manqué ${x.missed} fois`, x.allowed && `laissé à l’adversaire ${x.allowed} fois`].filter(Boolean).join(', ')}</small><p>${esc(x.tip)}</p><span><button data-ply="${x.ply}">Revoir le coup</button><button data-theme="${x.theme}">S’entraîner</button></span></li>`).join('')}</ul>`).join('');
 
   const rows = [];
   moves.forEach((m, i) => {
@@ -271,7 +276,19 @@ function renderHeader() {
 
 /* ---------- Voix ---------- */
 
-const V = { on: canSpeak && store.get('voice', false), auto: false, said: '' };
+const V = { on: canSpeak && store.get('voice', false), auto: false, said: '', told: new Map(), game: null, wait: 0 };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+// Commentaire du coach, avec le coup précédent pour reconnaître les reprises.
+function tell(m, say) {
+  const list = S.line.length ? S.line : S.game.moves, i = S.line.length ? S.line.length - 2 : S.ply - 2;
+  return coach(m, { me: myColor(), say, prev: list[i] ?? (S.line.length && S.ply ? S.game.moves[S.ply - 1] : null) });
+}
+// Vrai la première fois qu'une idée est dite dans la partie (ou si la même position est réaffichée).
+function fresh(key) {
+  if (V.game !== S.game) { V.game = S.game; V.told.clear(); }
+  if (!V.told.has(key)) V.told.set(key, fenNow());
+  return V.told.get(key) === fenNow();
+}
 
 function spokenText(m) {
   if (S.pv) {
@@ -279,9 +296,17 @@ function spokenText(m) {
     return k > 1 ? name : n === 0 ? `${name} était le meilleur coup.` : `${name} était aussi possible.`;
   }
   if (S.retry !== null && !S.line.length) return 'À vous de jouer. Trouvez un meilleur coup.';
-  if (!m) return 'Début de la partie.';
-  const { title, text } = explain(m, sanSpoken);
+  const all = store.get('talk', 'key') === 'all';
+  if (!m) return all ? 'Début de la partie.' : 'C’est parti. Je vous parle seulement aux moments importants.';
+  const { title, text } = explain(m, sanSpoken), c = tell(m, sanSpoken);
   if (S.retry !== null) return `${BAD.has(m.cls) ? 'Pas encore' : 'Bien joué'}. ${title}.`;
+  const label = CLASSES[m.cls].label, tip = c.tip && fresh('tip-' + c.key) ? ' ' + c.tip : '';
+  if (/^Échec et mat/.test(text)) return 'Échec et mat !';
+  if (BAD.has(m.cls)) return `${all ? sanSpoken(m.san) + '. ' : ''}${label}. ${c.text || text}${tip}`;
+  if (c.loud) return `${all ? sanSpoken(m.san) + '. ' : ''}${c.text}`;
+  const mine = !myColor() || m.color === myColor();
+  if (!all) return c.text && mine && !S.line.length && fresh(c.key) ? c.text : ''; // un coup calme : on se tait
+  if (c.text && mine && fresh(c.key)) return `${sanSpoken(m.san)}. ${c.text}`;
   if (m.cls === 'book') {
     // Les noms d'ouverture sont en anglais : on les laisse à l'écran.
     return sanSpoken(m.san) + (S.ply === 1 ? '. Coup théorique.' : '.');
@@ -297,14 +322,20 @@ function narrate(m) {
   const text = spokenText(m), key = fenNow() + text;
   if (key === V.said) return; // même position réaffichée (échiquier retourné, par exemple)
   V.said = key;
-  say(text, () => {
+  clearTimeout(V.wait);
+  const next = () => {
     if (!V.auto) return;
     if (S.pv || S.line.length || S.retry !== null) return setAuto(false);
     if (S.ply < S.game.moves.length) return goto(S.ply + 1);
     const pc = s => s.accuracy === null ? '' : Math.round(s.accuracy) + ' pour cent';
     setAuto(false, true);
-    say(`Fin de la partie. Précision : ${nameOf('w')}, ${pc(S.report.w)}. ${nameOf('b')}, ${pc(S.report.b)}.`);
-  }, err => {
+    const me = myColor(), [work] = me ? lessons(S.report.moves, me) : [];
+    say((me ? `Fin de la partie. Votre précision : ${pc(S.report[me])}.` : `Fin de la partie. Précision : ${nameOf('w')}, ${pc(S.report.w)}. ${nameOf('b')}, ${pc(S.report.b)}.`)
+      + (work ? ` Pour progresser, travaillez ${work.work}. ${work.tip}` : ''));
+  };
+  // Rien à dire : en lecture, on laisse voir le coup puis on avance.
+  if (!text) { hush(); if (V.auto) V.wait = setTimeout(() => { if (V.said === key) next(); }, 1100); return; }
+  say(text, next, err => {
     if (err === 'not-allowed') return; // le navigateur attend un premier clic
     setAuto(false);
     $('voicemsg').textContent = 'La voix n’est pas disponible sur ce navigateur. Essayez avec Chrome ou Edge, et vérifiez qu’une voix française est installée.';
@@ -312,7 +343,7 @@ function narrate(m) {
   });
 }
 function setAuto(on, quiet) {
-  V.auto = on;
+  V.auto = on; clearTimeout(V.wait);
   $('play').textContent = on ? 'Arrêter la lecture' : 'Lecture commentée';
   $('play').classList.toggle('on', on);
   if (!on && !quiet) hush();
@@ -345,6 +376,13 @@ if (canSpeak) onVoices(list => {
 $('voicepick').onchange = e => {
   store.set('voicename', e.target.value); useVoice(e.target.value);
   setAuto(false); say('Bonjour ! Cavalier f3 est un très bon coup.');
+};
+$('talk').value = store.get('talk', 'key');
+$('talk').onchange = e => { store.set('talk', e.target.value); V.said = ''; };
+$('talkset').hidden = !canSpeak;
+$('lessons').onclick = e => {
+  const d = e.target.closest('button')?.dataset;
+  if (d?.theme) { showTrain(); train.theme(d.theme); } else if (d?.ply) { goto(+d.ply); scrollTo({ top: 0, behavior: 'smooth' }); }
 };
 
 /* ---------- Analyse ---------- */
