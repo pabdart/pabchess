@@ -937,7 +937,7 @@ loadPhoto().catch(() => null).then(async b => b ?? await ownPhoto()).then(b => b
 
 const STEPS = [
   ['nav', 'Parcourez la partie', 'Avancez coup par coup avec ces boutons, ou avec les flèches du clavier.'],
-  ['boardrow', 'Lisez les flèches', 'Sur une faute, la flèche verte montre le meilleur coup, la rouge la réponse adverse. Vous pouvez aussi jouer vos propres coups.'],
+  ['boardrow', 'Lisez les flèches', 'Sur une faute, la flèche verte montre le meilleur coup, la rouge la réponse adverse. Vous pouvez aussi jouer vos propres coups. Un double-clic sur une pièce montre où elle peut aller ; un clic droit glissé dessine votre flèche.'],
   ['coach', 'Comprenez chaque coup', 'Le commentaire, les meilleurs coups possibles, et un bouton pour réessayer.'],
   ['voicebox', 'Écoutez l’analyse', '« Lecture commentée » fait défiler toute la partie à voix haute.'],
   ['graph', 'Repérez les moments clés', 'Chaque point est un coup marquant. Cliquez sur la courbe pour y aller.'],

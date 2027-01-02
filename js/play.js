@@ -221,10 +221,14 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   async function tell(what) { try { await li.act(M.id, what); } catch (err) { note(err.message); } }
   // Relit mes points chez Lichess ; après une partie, ils changent au bout d'un instant.
   async function points(pause = 2500) {
+    const g = world() && M.result ? M : null;
     await new Promise(r => setTimeout(r, pause));
     if (!li.on) return;
     try {
       await li.refresh();
+      // Points gagnés ou perdus, affichés avec le résultat.
+      const now = li.me[g?.speed]?.elo;
+      if (g?.rated && g.elo && now && M === g) { M.gain = now - M.elo; M.now = now; render(); }
       const best = ['rapid', 'classical'].filter(k => li.me[k]).sort((a, b) => li.me[b].games - li.me[a].games)[0];
       if (best) { li.me.better = { speed: best, percent: await li.percentile(best) }; store.set('lichess', li.me); }
     } catch (err) { if (!li.on) sayWorld = err.message; }
@@ -254,13 +258,13 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     renderTeam();
   }
   function renderTeam() {
-    $('wteam').hidden = online || team === null;
-    if (team === null) return;
-    const at = team ? team.findIndex(p => p.id === li.me?.id) : -1, ranked = team ? team.filter(p => p.elo).length : 0;
-    $('wjoin').hidden = !team || at >= 0 || !li.on;
-    $('wplace').textContent = !team ? 'Le classement n’est pas encore ouvert.' : at < 0 ? (li.on ? 'Inscrivez-vous une fois chez Lichess, puis revenez ici : vous apparaîtrez dans la liste.' : 'Connectez-vous pour y participer.')
+    $('wteam').hidden = online || !team;
+    if (!team) return;
+    const at = team.findIndex(p => p.id === li.me?.id), ranked = team.filter(p => p.elo).length;
+    $('wjoin').hidden = at >= 0 || !li.on;
+    $('wplace').textContent = at < 0 ? (li.on ? 'Inscrivez-vous une fois chez Lichess, puis revenez ici : vous apparaîtrez dans la liste.' : 'Connectez-vous pour y participer.')
       : team[at].elo ? `Vous êtes ${at + 1}${at ? 'e' : 'er'} sur ${ranked}.` : 'Vous êtes inscrit. Jouez une partie rapide classée pour obtenir votre place.';
-    $('wrank').innerHTML = team && team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
+    $('wrank').innerHTML = team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
   }
   // Au retour de la page d'inscription, la liste est relue.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && team && li.on && !team.some(p => p.id === li.me.id)) loadTeam(true); });
@@ -487,7 +491,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       const mine = c.turn() === M.me, r = M.result;
       $('mstate').textContent = r ? (r.r === 'd' ? 'Partie nulle' : r.r === M.me ? 'Vous avez gagné !' : 'Vous avez perdu')
         : M.lost ? (world() ? 'Connexion coupée' : 'Adversaire déconnecté') : mine ? 'À vous de jouer' : `${M.opp.name} réfléchit…`;
-      $('mtext').textContent = r ? REASON[r.reason][0].toUpperCase() + REASON[r.reason].slice(1) + '.'
+      $('mtext').textContent = r ? REASON[r.reason][0].toUpperCase() + REASON[r.reason].slice(1) + '.' + (M.now ? ` Votre Elo : ${M.now} (${M.gain > 0 ? '+' : M.gain < 0 ? '−' : '='}${M.gain ? Math.abs(M.gain) : ''}).` : '')
         : M.lost ? 'Reconnexion en cours. La partie reprendra toute seule.'
         : M.drawFrom === other(M.me) ? `${M.opp.name} propose la nulle.` : M.drawFrom ? 'Nulle proposée.' : c.isCheck() ? 'Échec !' : M.gone ? `${M.opp.name} a quitté la partie.` : world() && M.hurry && mine && M.moves.length < 2 ? 'Jouez vite votre premier coup, sinon la partie sera annulée.' : '';
       $('mcard').className = r ? (r.r === 'd' ? 'draw' : r.r === M.me ? 'win' : 'loss') : '';

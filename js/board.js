@@ -1,4 +1,5 @@
 // Échiquier : affichage, flèche, pastille, coups au clic ou au glisser.
+// Double-clic sur une pièce : flèches vers ses cases. Clic droit glissé : flèche libre ; clic droit : case entourée.
 import { Chess } from '../vendor/chess.js';
 
 // Signes dessinés, plus nets que les caractères ; les autres coups gardent « !! », « ! », « ? »…
@@ -15,17 +16,19 @@ export const badge = (cls, mark) =>
 
 export class Board {
   constructor(el, onMove) {
-    this.el = el; this.onMove = onMove; this.flipped = false; this.view = null; this.sel = null;
+    this.el = el; this.onMove = onMove; this.flipped = false; this.view = null; this.sel = null; this.marks = [];
     el.addEventListener('pointerdown', e => this.down(e));
     el.addEventListener('pointermove', e => this.drag(e));
     el.addEventListener('pointerup', e => this.up(e));
-    el.addEventListener('pointercancel', () => this.render());
+    el.addEventListener('pointercancel', () => { this.held = this.draw = this.twice = null; if (this.view) this.render(); });
+    el.addEventListener('contextmenu', e => e.preventDefault());
   }
 
   // view : { fen, from, to, cls, mark, arrows: [{ uci, color }], live, animate }
   show(view) {
     const before = this.view?.fen, fresh = before !== view.fen;
     this.view = view; this.sel = this.held = null;
+    if (fresh) { this.marks = []; this.draw = this.twice = this.tap = null; }
     this.render(fresh && view.animate);
     if (fresh && before && view.animate && !this.dropped) this.slide(before);
     this.dropped = false;
@@ -55,7 +58,9 @@ export class Board {
   }
 
   render(fresh = false) {
-    const { fen, from, to, cls, mark, arrows = [], live } = this.view;
+    const { fen, from, to, cls, mark, live } = this.view;
+    const draw = this.draw && this.draw.to ? [this.draw.from + this.draw.to] : [];
+    const arrows = [...this.view.arrows ?? [], ...[...this.marks, ...draw].map(uci => ({ uci, color: 'var(--mark,#f2a31b)' }))];
     const g = this.game = new Chess(fen);
     const targets = new Map(this.sel ? g.moves({ square: this.sel, verbose: true }).map(m => [m.to, m]) : []);
     let html = '';
@@ -79,8 +84,26 @@ export class Board {
     return this.flipped ? [7.5 - x, 7.5 - y] : [x + 0.5, y + 0.5];
   }
 
+  // Flèches montrant où la pièce peut aller, même si ce n'est pas à son camp de jouer.
+  reach(sq) {
+    const p = this.game.get(sq);
+    if (!p) return [];
+    try {
+      const f = this.view.fen.split(' ');
+      if (f[1] !== p.color) { f[1] = p.color; f[3] = '-'; }
+      // Une seule flèche par direction : la plus longue.
+      const far = new Map();
+      for (const m of new Chess(f.join(' ')).moves({ square: sq, verbose: true })) {
+        const x = m.to.charCodeAt(0) - sq.charCodeAt(0), y = m.to[1] - sq[1], way = Math.atan2(y, x).toFixed(3), len = Math.hypot(x, y);
+        if (!(far.get(way)?.len >= len)) far.set(way, { len, uci: m.from + m.to });
+      }
+      return [...far.values()].map(m => m.uci);
+    } catch { return []; }
+  }
+
   arrow({ uci, color }) {
     const [x1, y1] = this.at(uci.slice(0, 2)), [x2, y2] = this.at(uci.slice(2, 4));
+    if (x1 === x2 && y1 === y2) return `<circle cx="${x1}" cy="${y1}" r=".44" fill="none" stroke="${color}" stroke-width=".08" stroke-opacity=".9"/>`;
     const len = Math.hypot(x2 - x1, y2 - y1), a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
     return `<path transform="translate(${x1} ${y1}) rotate(${a})" fill="${color}" fill-opacity=".85" d="M.25-.09H${len - 0.38}V-.25L${len} 0 ${len - 0.38} .25V.09H.25Z"/>`;
   }
@@ -88,9 +111,20 @@ export class Board {
   squareAt(e) { const sq = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq'); return this.el.contains(sq) ? sq?.dataset.sq : undefined; }
 
   down(e) {
-    if (!this.view?.live || e.button || e.target.closest('#promo')) return;
+    if (!this.view || e.target.closest('#promo')) return;
     const sq = this.squareAt(e);
     if (!sq) return;
+    if (e.button === 2 || (e.button === 0 && e.ctrlKey)) {
+      e.preventDefault();
+      this.el.setPointerCapture(e.pointerId);
+      this.sel = this.tap = null; this.draw = { from: sq, to: null };
+      return;
+    }
+    if (e.button) return;
+    this.twice = this.tap?.sq === sq && e.timeStamp - this.tap.at < 400 ? sq : null;
+    this.tap = this.twice ? null : { sq, at: e.timeStamp };
+    if (this.marks.length) { this.marks = []; this.render(); }
+    if (!this.view.live) return;
     if (this.sel && this.sel !== sq && this.try(this.sel, sq)) return;
     const mine = this.game.get(sq)?.color === this.game.turn();
     this.again = this.sel === sq;
@@ -102,6 +136,11 @@ export class Board {
     this.held = { el: this.el.querySelector(`[data-sq=${sq}] .pc`), x: e.clientX, y: e.clientY };
   }
   drag(e) {
+    if (this.draw) {
+      const sq = this.squareAt(e), to = sq === this.draw.from ? null : sq;
+      if (to !== this.draw.to) { this.draw.to = to; this.render(); }
+      return;
+    }
     if (!this.held) return;
     const { el, x, y } = this.held;
     el.parentElement.style.overflow = 'visible';
@@ -110,9 +149,21 @@ export class Board {
     el.style.transform = `translate(${e.clientX - x}px,${e.clientY - y}px)`;
   }
   up(e) {
+    const sq = this.squareAt(e);
+    if (this.draw) {
+      const { from } = this.draw, uci = from + sq;
+      this.draw = null;
+      // Refaire la même marque l'efface.
+      if (sq) this.marks = this.marks.includes(uci) ? this.marks.filter(m => m !== uci) : [...this.marks, uci];
+      return this.render();
+    }
+    if (this.twice && this.twice === sq) {
+      this.twice = this.held = this.sel = null;
+      this.marks = this.reach(sq);
+      return this.render();
+    }
     if (!this.held) return;
     this.held = null;
-    const sq = this.squareAt(e);
     if (sq && sq !== this.sel) {
       this.dropped = true; // déjà amenée à la main : pas d'animation
       if (this.try(this.sel, sq)) return;
@@ -125,7 +176,7 @@ export class Board {
   try(from, to) {
     const options = this.game.moves({ square: from, verbose: true }).filter(m => m.to === to);
     if (!options.length) return false;
-    this.held = this.sel = null;
+    this.held = this.sel = this.tap = this.twice = null;
     if (options.length === 1) { this.onMove(options[0].lan); return true; }
     this.render();
     const box = document.createElement('div');
