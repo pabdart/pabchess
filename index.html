@@ -30,8 +30,8 @@
   <a id="userlink" target="_blank" rel="noopener noreferrer">Voir mon profil chess.com</a>
   <button id="userout">Me déconnecter</button>
 </div>
-<div id="curtain" aria-hidden="true" hidden><i></i><i></i></div>
 <section id="home" hidden aria-label="Accueil">
+  <div id="wall" aria-hidden="true" hidden></div>
   <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b><i class="mask"></i><i class="mask"></i><i class="heart"></i><i class="heart"></i><i class="heart"></i><i class="flute"></i><i class="rose"></i></div>
   <div id="homein">
@@ -289,6 +289,12 @@
     <label><input type="radio" name="colors" value="bleu">Bleu et jaune</label>
     <label class="pink"><input type="radio" name="colors" value="orange">Version coquine -18</label>
   </fieldset>
+  <div id="photoset">
+    <div class="set"><span>Photo de fond</span><span class="row"><button id="photopick">Choisir une photo</button><button id="photodrop" hidden>Retirer</button></span></div>
+    <input type="file" id="photofile" accept="image/*" hidden>
+    <label class="set" id="photodim" hidden>Assombrir la photo <input type="range" id="dim" min="10" max="85" step="5"></label>
+    <p class="hint" id="photomsg" role="status">Elle reste dans ce navigateur : elle n’est envoyée nulle part.</p>
+  </div>
   <label class="set">Échiquier <select id="theme">
     <option value="marine">PabChess</option><option value="bois">Bois</option><option value="vert">Vert</option>
     <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>

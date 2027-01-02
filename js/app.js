@@ -7,7 +7,7 @@ import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
 import { setupGlass } from './glass.js';
-import { openCurtain } from './party.js';
+import { loadPhoto, removePhoto, savePhoto, shrink } from './photo.js';
 import { setupTrain } from './train.js';
 
 const $ = id => document.getElementById(id);
@@ -861,6 +861,33 @@ for (const id of ['arrows', 'motion']) {
 }
 document.body.classList.toggle('still', still());
 
+// Photo de fond de l'accueil
+let wallUrl = null;
+function showPhoto(blob) {
+  if (wallUrl) URL.revokeObjectURL(wallUrl);
+  wallUrl = blob ? URL.createObjectURL(blob) : null;
+  $('wall').style.backgroundImage = blob ? `url(${wallUrl})` : '';
+  $('wall').hidden = $('photodrop').hidden = $('photodim').hidden = !blob;
+  $('photopick').textContent = blob ? 'Changer' : 'Choisir une photo';
+}
+const setDim = v => { $('dim').value = v; $('wall').style.setProperty('--dim', v + '%'); };
+const PHOTO_HINT = $('photomsg').textContent;
+setDim(store.get('dim', 45));
+$('dim').oninput = e => { setDim(e.target.value); store.set('dim', +e.target.value); };
+$('photopick').onclick = () => $('photofile').click();
+$('photofile').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let blob;
+  $('photomsg').textContent = 'Préparation de la photo…';
+  try { blob = await shrink(file); } catch { $('photomsg').textContent = 'Cette image ne peut pas être lue. Essayez une photo JPG ou PNG.'; return; }
+  showPhoto(blob);
+  try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
+};
+$('photodrop').onclick = async () => { showPhoto(null); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
+loadPhoto().then(b => b && showPhoto(b)).catch(() => {});
+
 const STEPS = [
   ['nav', 'Parcourez la partie', 'Avancez coup par coup avec ces boutons, ou avec les flèches du clavier.'],
   ['boardrow', 'Lisez les flèches', 'Sur une faute, la flèche verte montre le meilleur coup, la rouge la réponse adverse. Vous pouvez aussi jouer vos propres coups.'],
@@ -1072,8 +1099,7 @@ if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' 
 
 const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; };
 setColors(store.get('colors', 'marine'));
-if (!sessionStorage.getItem('curtain')) { sessionStorage.setItem('curtain', '1'); openCurtain(); }
-$('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); if (e.target.value === 'orange') { $('setdlg').close(); openCurtain(); } };
+$('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); train.setTheme(t); };
 setTheme(store.get('theme', 'marine'));
 $('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };

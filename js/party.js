@@ -1,13 +1,6 @@
-// Version coquine : rideau d'ouverture et pluie de cœurs.
+// Version coquine : pluie de cœurs.
 const on = () => document.documentElement.dataset.colors === 'orange' && !document.body.classList.contains('still') && !matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-export function openCurtain() {
-  const c = document.getElementById('curtain');
-  if (!on()) return;
-  c.hidden = true; void c.offsetWidth; c.hidden = false;
-  clearTimeout(openCurtain.timer);
-  openCurtain.timer = setTimeout(() => { c.hidden = true; }, 2600);
-}
 export function rainHearts() {
   if (!on()) return;
   const box = document.createElement('div');

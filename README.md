@@ -61,3 +61,7 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 ## Invitations
 
 `js/invite.js` : le lien `…/pabchess/#ami=CODE&de=NOM&temps=600+0&couleur=r` ouvre une carte d'invitation sur le site GitHub Pages. L'invité donne son nom (ou lie son compte chess.com, sans vérification qu'il en est le propriétaire), puis sa demande arrive chez celui qui invite, qui doit avoir PabChess ouvert.
+
+## Photo de fond
+
+`js/photo.js` : la photo choisie dans les réglages est réduite à 1920 pixels et gardée dans IndexedDB, jamais envoyée.
