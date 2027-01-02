@@ -50,7 +50,8 @@ export const MODES = {
   echecs3: { name: 'Trois échecs', text: 'On gagne par mat, ou en donnant trois fois échec.', only: ['friend', 'solo'], fen: () => START },
 };
 export const hasMode = (mode, kind) => Object.hasOwn(MODES, mode) && (!MODES[mode].only || MODES[mode].only.includes(kind));
-export const draw = mode => Math.floor(Math.random() * (MODES[mode].seeds ?? 1));
+// « Dame en moins » n'est pas tiré au sort : l'aperçu montre les Noirs sans dame, la partie suit ma couleur.
+export const draw = mode => mode === 'avantage' ? 1 : Math.floor(Math.random() * (MODES[mode].seeds ?? 1));
 export const goodSeed = (mode, n) => Number.isInteger(n) && n >= 0 && n < (MODES[mode].seeds ?? 1);
 export const startFen = (mode, seed = 0) => MODES[mode].fen(seed);
 
