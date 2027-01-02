@@ -1074,25 +1074,39 @@ function openMistake({ g, i }) {
   if (fairPlay()) return;
   hideHome(); open({ pgn: g.pgn, evals: g.evals }, { ply: i + 1, save: false }).catch(err => showError(err.message));
 }
+const pill = k => `<i class="${k}" title="${OUTCOME[k]}">${{ win: 'G', loss: 'P', draw: 'N' }[k]}</i>`;
 function renderMe() {
   const rows = [], e = myLevel(), rank = ranking(store.get('results', [])), place = rank.findIndex(p => p.p === store.get('pid', ''));
   if (e) rows.push(['Niveau estimé', `≈ ${e.elo}<small>entre ${e.low} et ${e.high}</small>`]);
   if (store.get('user', '') && found.length && currentUser.toLowerCase() === store.get('user', '').toLowerCase())
-    rows.push(['Vos 5 dernières parties', `<span class="form">${found.slice(0, 5).reverse().map(g => `<i class="${g.outcome}" title="${OUTCOME[g.outcome]}">${{ win: 'G', loss: 'P', draw: 'N' }[g.outcome]}</i>`).join('')}</span>`]);
+    rows.push(['5 dernières', `<span class="form">${found.slice(0, 5).reverse().map(g => pill(g.outcome)).join('')}</span>`]);
   const t = train?.summary();
   if (t) rows.push(['Parcours', `Niveau ${t.level}<small>rang ${t.tier}</small>`]);
   if (t) rows.push(['Score aux exercices', `${t.score}<small>${t.days} jour${t.days > 1 ? 's' : ''} de suite</small>`]);
   if (place >= 0) rows.push(['Classement entre amis', `${place + 1}<sup>${place ? 'e' : 'er'}</sup> sur ${rank.length}<small>${Math.round(rank[place].elo)} points</small>`]);
-  const li = store.get('lichess', null)?.rapid;
-  if (li) rows.push(['Elo en ligne', `${li.elo}${li.sure ? '' : ' ?'}<small>${li.games} partie${li.games > 1 ? 's' : ''} rapide${li.games > 1 ? 's' : ''}</small>`]);
-  $('mecard').hidden = !rows.length;
+  $('menone').hidden = rows.length > 0;
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  renderElo();
   const on = play?.active();
   const [name, about] = $('homebot').querySelectorAll('b,small');
   name.textContent = on ? 'Reprendre la partie' : 'Ordinateur';
   about.textContent = on ? (play.myTurn() ? 'C’est à vous de jouer' : 'Votre partie est en cours') : 'Cinq niveaux';
   $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
+// Classement en ligne : mon Elo chez Lichess, mes derniers résultats et les premiers joueurs de PabChess.
+function renderElo() {
+  const { on, me, team } = play?.standing() ?? {}, k = me?.rapid || !me?.classical ? 'rapid' : 'classical', mine = me?.[k];
+  const last = store.get('liresults', []).slice(-5), at = team ? team.findIndex(p => p.id === me?.id) : -1;
+  $('eloplay').hidden = online;
+  $('eloplay').textContent = on ? 'Jouer en ligne' : 'Me connecter avec Lichess';
+  $('elobox').innerHTML = online ? '<p>Le jeu en ligne fonctionne sur le site et dans l’extension PabChess.</p>'
+    : !on ? '<p>Jouez contre le monde entier et suivez votre Elo ici.</p>'
+    : `<p class="elo"><b>${mine ? mine.elo + (mine.sure ? '' : ' ?') : '–'}</b><span>${mine ? `Elo ${k === 'rapid' ? 'rapide' : 'longue'}, ${mine.games} partie${mine.games > 1 ? 's' : ''}` : 'Jouez une partie classée pour obtenir votre Elo'}</span></p>`
+      + (me.better?.percent != null ? `<p>Mieux classé que ${Math.round(me.better.percent)} % des joueurs</p>` : '')
+      + (last.length ? `<p class="form">${last.map(g => pill(g.r === 'd' ? 'draw' : g[g.r].p === store.get('pid', '') ? 'win' : 'loss')).join('')}</p>` : '')
+      + (team?.length ? `<ol class="top">${team.map((p, i) => [p, i]).filter(([, i]) => i < 5 || i === at).map(([p, i]) => `<li${i === at ? ' class="me"' : ''}><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span><b>${esc(p.name)}</b><em>${p.elo || '–'}</em></li>`).join('')}</ol>` : '');
+}
+$('eloplay').onclick = () => $('homeworld').onclick();
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
 $('homesolo').onclick = () => play.startSolo();
 $('homeworld').onclick = () => { $('toworld').onclick(); showPlay(); };
@@ -1139,7 +1153,7 @@ function showHome() {
   $('homefound').innerHTML = mine.map((g, i) => `<li><button data-i="${i}"><i class="chip ${g.white ? 'w' : 'b'}" title="${g.white ? 'Blancs' : 'Noirs'}"></i><span>${esc(g.opponent)} (${esc(g.opponentRating)})</span><b class="${g.outcome}">${OUTCOME[g.outcome]}</b><time>${done.has(g.pgn) ? 'Analysée' : g.date.toLocaleDateString('fr-FR')}</time></button></li>`).join('');
   $('homerecent').hidden = !list.length || mine.length > 0;
   $('homelist').innerHTML = list.slice(0, 4).map((g, i) => `<li><button data-i="${i}"><span>${esc(g.label)}</span><time>${new Date(g.at).toLocaleDateString('fr-FR')}</time></button></li>`).join('');
-  setPage('home'); renderQuiz(); renderMe();
+  setPage('home'); renderQuiz(); renderMe(); play?.loadStanding();
   // Recharge les parties du compte lié, au plus une fois par minute.
   if (!online && user && !loading && Date.now() - loadedAt > 60000) link(user);
 }
@@ -1185,6 +1199,7 @@ play = setupPlay({
   store, esc, online, still, showPage: showPlay,
   identify: async name => { const p = await profile(name); link(p.name); return p.name; },
   analyse: pgn => launch({ pgn, evals: store.get('games', []).find(g => g.pgn === pgn)?.evals }, err => showError(pgnError(err))),
+  ranked: () => { if (page === 'home') renderElo(); },
   changed: () => $('tabs').querySelector('[data-act=play]').classList.toggle('dot', Boolean(play?.myTurn()) && page !== 'play'),
 });
 renderSide(); renderChip();

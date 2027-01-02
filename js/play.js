@@ -24,7 +24,7 @@ const REASON = {
 };
 
 // ctx : { store, esc, online, still, showPage, analyse, changed }
-export function setupPlay({ store, esc, online, still, showPage, analyse, changed, identify }) {
+export function setupPlay({ store, esc, online, still, showPage, analyse, changed, ranked, identify }) {
   let M = null;        // partie en cours ou tout juste terminée
   let ask = null;      // demande que j'ai envoyée : { conn, name, code, time, color, timer }
   let offer = null;    // demande reçue : { conn, name, pid, code, time, color, timer }
@@ -269,7 +269,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       const best = ['rapid', 'classical'].filter(k => li.me[k]).sort((a, b) => li.me[b].games - li.me[a].games)[0];
       if (best) { li.me.better = { speed: best, percent: await li.percentile(best) }; store.set('lichess', li.me); }
     } catch (err) { if (!li.on) sayWorld = err.message; }
-    renderWorld(); loadTeam(true);
+    renderWorld(); loadTeam(true); ranked?.();
   }
   function renderWorld() {
     const box = $('worldbox'), me = li.me;
@@ -288,11 +288,11 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   }
   // Classement des joueurs de PabChess : les membres de l'équipe « pabchess » chez Lichess, avec leurs points.
   let team = null, teamAt = 0; // team : null tant qu'il n'est pas lu, false si l'équipe n'existe pas
-  async function loadTeam(force) {
-    if (online || opponent !== 'world' || (!force && Date.now() - teamAt < 120000)) return;
+  async function loadTeam(force, home) {
+    if (online || (opponent !== 'world' && !home) || (!force && Date.now() - teamAt < 120000)) return;
     teamAt = Date.now();
     try { team = await li.team(); } catch { team ??= []; $('wplace').textContent = 'Le classement ne répond pas pour le moment.'; $('wteam').hidden = false; return; }
-    renderTeam();
+    renderTeam(); ranked?.();
   }
   function renderTeam() {
     $('wteam').hidden = online || !team;
@@ -693,5 +693,6 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     returned = true; opponent = 'world'; worldNote('Connexion à Lichess…');
     li.back().then(() => { sayWorld = ''; points(0); }, err => { sayWorld = err.message; }).finally(renderLobby);
   }
-  return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; renderPlayers(); }, redraw: renderPlayers };
+  return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; renderPlayers(); }, redraw: renderPlayers,
+    standing: () => ({ on: li.on, me: li.me, team }), loadStanding: () => { if (li.on) loadTeam(false, true); } };
 }

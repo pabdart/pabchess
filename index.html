@@ -38,16 +38,28 @@
   <div id="homein">
     <h1 id="logo"><span>Pab</span><span>Chess</span></h1>
     <p id="homelead">Jouez, entraînez-vous, progressez.</p>
-    <h2 id="playtitle">Jouer</h2>
-    <div id="playcard" data-board="marine">
-      <button id="homebot" class="gold"><i class="pc wk" aria-hidden="true"></i><span><b>Ordinateur</b><small>Cinq niveaux</small></span></button>
-      <button id="homeworld"><i class="pc wq" aria-hidden="true"></i><span><b>En ligne</b><small>Le monde entier</small></span></button>
-      <button id="homefriend"><i class="pc wn" aria-hidden="true"></i><span><b>Un ami</b><small>Avec un lien</small></span></button>
-      <button id="homesolo"><i class="pc wp" aria-hidden="true"></i><span><b>Seul</b><small>Les deux camps</small></span></button>
-    </div>
   </div>
   <div id="bento">
-    <article id="mecard" hidden aria-label="Vos statistiques"><dl id="me"></dl></article>
+    <section id="playzone" aria-labelledby="playtitle">
+      <h2 id="playtitle">Jouer</h2>
+      <div id="playcard" data-board="marine">
+        <button id="homebot" class="gold"><i class="pc wk" aria-hidden="true"></i><span><b>Ordinateur</b><small>Cinq niveaux</small></span></button>
+        <button id="homeworld"><i class="pc wq" aria-hidden="true"></i><span><b>En ligne</b><small>Le monde entier</small></span></button>
+        <button id="homefriend"><i class="pc wn" aria-hidden="true"></i><span><b>Un ami</b><small>Avec un lien</small></span></button>
+        <button id="homesolo"><i class="pc wp" aria-hidden="true"></i><span><b>Seul</b><small>Les deux camps</small></span></button>
+      </div>
+    </section>
+    <article id="mecard">
+      <h2>Vos parties</h2>
+      <p id="menone">Vos résultats et votre niveau s’afficheront ici.</p>
+      <dl id="me"></dl>
+      <div id="homemine" hidden><ul id="homefound" class="homelist"></ul></div>
+    </article>
+    <article id="elocard">
+      <h2>Classement en ligne</h2>
+      <div id="elobox"></div>
+      <button id="eloplay"></button>
+    </article>
     <article id="quizcard" hidden>
       <div id="quiz"></div>
       <div id="quizside">
@@ -70,7 +82,6 @@
         <button id="homeresume">Voir un exemple</button>
       </div>
       <p id="homemsg" role="status"></p>
-      <div id="homemine" hidden><h3>Vos dernières parties</h3><ul id="homefound" class="homelist"></ul></div>
       <div id="homerecent" hidden><h3>Dernières analyses</h3><ul id="homelist" class="homelist"></ul></div>
     </article>
   </div>
