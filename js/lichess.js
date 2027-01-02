@@ -41,6 +41,29 @@ export const challengeOf = async verifier => b64(new Uint8Array(await crypto.sub
 
 export class LichessError extends Error { constructor(message, status) { super(message); this.status = status; } }
 
+// Adresse de retour pour l'extension : Lichess n'accepte pas les adresses chrome-extension://.
+const SITE = 'https://pabdart.github.io/pabchess/';
+// Connexion depuis l'extension, dans un onglet normal. La fenêtre de chrome.identity se ferme
+// dès qu'une page répond par une erreur, par exemple une vérification anti-robot ou un mot de passe erroné.
+function throughTab(url, redirect, state) {
+  return new Promise((ok, no) => {
+    let id, home;
+    const end = (done, value) => { chrome.tabs.onUpdated.removeListener(seen); chrome.tabs.onRemoved.removeListener(closed); done(value); };
+    const seen = (tab, change) => {
+      if (tab !== id || !change.url?.startsWith(redirect)) return;
+      const q = new URL(change.url).searchParams;
+      if (q.get('state') !== state) return;
+      end(ok, q);
+      if (home) chrome.tabs.update(home, { active: true }).catch(() => {});
+      chrome.tabs.remove(id).catch(() => {});
+    };
+    const closed = tab => { if (tab === id) end(no, new LichessError('L’onglet de Lichess a été fermé avant la fin de la connexion. Réessayez.', 0)); };
+    chrome.tabs.onUpdated.addListener(seen); chrome.tabs.onRemoved.addListener(closed);
+    chrome.tabs.getCurrent().then(t => { home = t?.id; return chrome.tabs.create({ url, ...(t ? { index: t.index + 1, openerTabId: t.id } : {}) }); })
+      .then(t => { id = t.id; }, () => end(no, new LichessError('Chrome n’a pas pu ouvrir la page de Lichess.', 0)));
+  });
+}
+
 export class Lichess {
   constructor(store, host = 'https://lichess.org') { this.store = store; this.host = host; this.me = store.get('lichess', null); }
   get on() { return Boolean(this.me?.token); }
@@ -61,13 +84,11 @@ export class Lichess {
 
   // Sur le site, la page part chez Lichess puis revient : voir back(). Dans l'extension, Chrome ouvre une fenêtre.
   async login() {
-    const verifier = secret(), state = secret(), ext = globalThis.chrome?.identity;
-    const redirect = ext ? ext.getRedirectURL() : location.origin + location.pathname;
+    const verifier = secret(), state = secret(), ext = location.protocol === 'chrome-extension:';
+    const redirect = ext ? SITE : location.origin + location.pathname;
     const url = `${this.host}/oauth?${new URLSearchParams({ response_type: 'code', client_id: CLIENT, redirect_uri: redirect, code_challenge_method: 'S256', code_challenge: await challengeOf(verifier), scope: SCOPE, state })}`;
     if (!ext) { sessionStorage.setItem('lichess', JSON.stringify({ verifier, state, redirect })); location.assign(url); return false; }
-    let back;
-    try { back = await ext.launchWebAuthFlow({ url, interactive: true }); } catch { throw new LichessError('Connexion à Lichess annulée.', 0); }
-    await this.trade(new URL(back).searchParams, { verifier, state, redirect });
+    await this.trade(await throughTab(url, redirect, state), { verifier, state, redirect });
     return true;
   }
   // Retour de Lichess sur le site. Rend false si la page n'a pas été ouverte par ce retour.
@@ -81,7 +102,7 @@ export class Lichess {
   }
   async trade(q, { verifier, state, redirect }) {
     if (q.get('state') !== state) throw new LichessError('La connexion à Lichess n’a pas pu être vérifiée. Réessayez.', 0);
-    if (!q.get('code')) throw new LichessError('Connexion à Lichess annulée.', 0);
+    if (!q.get('code')) throw new LichessError(q.get('error') === 'access_denied' ? 'Vous avez refusé l’accès à Lichess. Réessayez et choisissez « Autoriser ».' : `Lichess a refusé la connexion : ${q.get('error_description') || q.get('error') || 'raison inconnue'}.`, 0);
     this.me = null;
     const r = await (await this.call('/api/token', { method: 'POST', form: { grant_type: 'authorization_code', code: q.get('code'), code_verifier: verifier, redirect_uri: redirect, client_id: CLIENT } })).json();
     this.me = { token: r.access_token };
