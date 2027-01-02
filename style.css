@@ -653,22 +653,24 @@ html:not([data-colors=orange]) #wall.pinkonly{display:none}
 /* Le visage reste dégagé : le masque et la rose de droite s'effacent. */
 @media(min-width:1001px){[data-colors=orange] #home.photo #floats :is(i:nth-of-type(2),i:nth-of-type(4),.rose){display:none}}
 /* ---------- Logo en haut à gauche : retour à l'accueil ---------- */
-#brand{position:fixed;top:12px;left:20px;z-index:15;display:flex;align-items:center;min-height:48px;padding:0 16px;border:0;border-radius:26px;font-weight:900;font-size:21px;letter-spacing:-.02em;color:#fff;background:rgb(var(--tint));box-shadow:inset 0 0 0 1.500px #ffffff59,0 6px 20px #0003}
-#brand:hover{background:rgb(var(--tint));box-shadow:inset 0 0 0 2px #fff,0 6px 20px #0005}
+#brand,#brand:hover{background:none;box-shadow:none}
+#brand{position:fixed;top:10px;left:24px;z-index:15;display:flex;align-items:center;min-height:48px;padding:0;border:0;border-radius:10px;font-weight:900;font-size:25px;letter-spacing:-.03em;color:#fff}
+#brand span{transition:translate .3s var(--soft-spring)}#brand:hover span{translate:0 -2px}
 #brand span+span{color:#f0b62a}[data-colors=marine] #brand span+span{color:#adbbdd}
-[data-colors=orange] #brand{background:#000;box-shadow:inset 0 0 0 1.500px #ffd3ea,0 0 14px #ff1f93a0}[data-colors=orange] #brand span+span{margin-left:3px;padding:2px 6px 3px;border-radius:7px;background:#ffa31a;color:#000}
+[data-colors=orange] #brand span+span{margin-left:3px;padding:2px 6px 3px;border-radius:7px;background:#ffa31a;color:#000}
 @media(min-width:900px){#top,#mtop{padding-left:78px}}
 /* Absent de l'accueil ; ailleurs, le grand logo semble rétrécir jusque dans le coin. */
 #brand{transform-origin:0 0;transition:scale .7s var(--soft-spring),translate .7s var(--soft-spring),opacity .3s}
 body:has(#home:not([hidden])) #brand{visibility:hidden;opacity:0;scale:3.2;translate:26vw 50px;transition:none}
 body.still #brand{transition:none}
 @media(max-width:899px){
-  #brand{position:absolute;top:12px;left:14px;min-height:44px;font-size:18px;padding-inline:13px}
+  #brand{position:absolute;top:12px;left:16px;min-height:44px;font-size:23px}
   body:has(#home:not([hidden])) #brand{scale:2;translate:10vw 40px}
   body :is(#stage,#mstage,#tstage){padding-top:62px}
   body:has(#train:not([hidden]) #tmap:not([hidden])) #brand{position:fixed;left:24px}
   #tmap header{padding-top:62px!important;padding-right:14px!important}
   body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){top:10px}
 }
+@media(max-width:699px){body:has(#train:not([hidden]) #tmap:not([hidden])) #brand{left:34px}}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
