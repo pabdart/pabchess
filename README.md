@@ -71,3 +71,7 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 `js/lichess.js` utilise l'API « Board » de Lichess (connexion OAuth avec PKCE, permission `board:play`). Le jeton reste dans le navigateur. Cadences rapides et longues seulement, et aucune analyse pendant la partie : ce sont les règles de Lichess. Pour essayer sans Lichess, `cr.lihost` dans le stockage local remplace son adresse.
 
 Le classement PabChess est la liste des membres de l'équipe Lichess `pabchess`, lue sans connexion.
+
+Pendant une partie, les boutons sous l'échiquier (ou les flèches du clavier) relisent les coups joués. Les drapeaux viennent du profil Lichess ou chess.com, ou du choix fait dans les réglages (`js/flags.js`) ; les pièces prises sont calculées dans `js/captures.js`.
+
+Les modes de jeu (positions de départ et règles de victoire) sont décrits dans `js/modes.js`. Ils servent contre l'ordinateur, entre amis et seul, mais pas avec Lichess.

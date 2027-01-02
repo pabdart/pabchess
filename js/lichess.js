@@ -111,7 +111,7 @@ export class Lichess {
   // Nom et points de chaque cadence.
   async refresh() {
     const a = await (await this.call('/api/account')).json(), perf = p => p?.games ? { elo: p.rating, games: p.games, sure: !p.prov } : null;
-    this.me = { ...this.me, id: a.id, name: a.username, rapid: perf(a.perfs?.rapid), classical: perf(a.perfs?.classical) };
+    this.me = { ...this.me, id: a.id, name: a.username, flag: a.profile?.flag ?? '', rapid: perf(a.perfs?.rapid), classical: perf(a.perfs?.classical) };
     this.store.set('lichess', this.me);
   }
   // Part des joueurs de Lichess moins bien classés, ou null si le classement n'est pas encore sûr.
@@ -120,8 +120,10 @@ export class Lichess {
   async team(id = 'pabchess') {
     const list = [];
     try { await readLines((await this.call(`/api/team/${id}/users?full=true`)).body, u => { if (u.title !== 'BOT' && !u.disabled) list.push(u); }); } catch (err) { if (err.status === 404) return false; throw err; }
-    return list.map(({ id, username, name, perfs }) => { const p = perfs?.rapid, on = p?.games > 0; return { id, name: username ?? name ?? id, elo: on ? p.rating : 0, games: p?.games ?? 0, sure: !p?.prov }; }).sort((a, b) => b.elo - a.elo);
+    return list.map(({ id, username, name, perfs, profile }) => { const p = perfs?.rapid, on = p?.games > 0; return { id, name: username ?? name ?? id, elo: on ? p.rating : 0, games: p?.games ?? 0, sure: !p?.prov, flag: profile?.flag }; }).sort((a, b) => b.elo - a.elo);
   }
+  // Drapeau choisi par un joueur sur son profil, s'il en a un.
+  async flag(id) { return (await (await this.call(`/api/user/${encodeURIComponent(id)}`)).json()).profile?.flag ?? ''; }
   forget() { this.me = null; this.store.set('lichess', null); }
   async logout() { try { await this.call('/api/token', { method: 'DELETE' }); } finally { this.forget(); } }
 

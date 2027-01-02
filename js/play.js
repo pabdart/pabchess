@@ -7,6 +7,9 @@ import { BOTS, botMove, stopBot } from './engine.js';
 import { Net, cleanCode, isCode, newCode, send, showCode } from './net.js';
 import { mergeResults, ranking, versus } from './ranking.js';
 import { sanFr } from './analysis.js';
+import { captures } from './captures.js';
+import { flagCode, flagHtml } from './flags.js';
+import { MODES, checksBy, draw, goodSeed, hasMode, modeWin, startFen } from './modes.js';
 import { Lichess, PACES, ending, plainMove } from './lichess.js';
 
 const $ = id => document.getElementById(id);
@@ -15,7 +18,7 @@ const TIMES = { '0': 'Sans limite', '300+0': '5 min', '600+0': '10 min', '900+10
 const parseTime = s => { const [base, inc] = s.split('+').map(Number); return base ? { base: base * 1000, inc: (inc || 0) * 1000 } : null; };
 const REASON = {
   mate: 'par échec et mat', resign: 'par abandon', time: 'au temps', stalemate: 'par pat', repetition: 'par répétition',
-  material: 'par manque de matériel', fifty: 'par la règle des 50 coups', agreed: 'par accord',
+  material: 'par manque de matériel', fifty: 'par la règle des 50 coups', agreed: 'par accord', hill: 'car le roi a atteint le centre', checks: 'au troisième échec',
   left: 'car un joueur a quitté la partie', nostart: 'car un joueur n’a pas commencé', cheat: 'sur décision de Lichess', other: 'sur décision de Lichess',
 };
 
@@ -25,6 +28,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   let ask = null;      // demande que j'ai envoyée : { conn, name, code, time, color, timer }
   let offer = null;    // demande reçue : { conn, name, pid, code, time, color, timer }
   let opponent = 'ai';
+  let wanted = 'classique', seed = 0; // mode choisi pour la prochaine partie, et son tirage
+  const mode = () => hasMode(wanted, opponent) ? wanted : 'classique';
+  const special = () => Boolean(M?.mode && M.mode !== 'classique');
+  const modeName = m => m && m !== 'classique' ? `, ${MODES[m].name}` : '';
   const board = new Board($('arena'), uci => playMine(uci));
   const pid = store.get('pid', '') || (id => { store.set('pid', id); return id; })(crypto.randomUUID());
   const code = isCode(store.get('code', '')) ? store.get('code') : (c => { store.set('code', c); return c; })(newCode());
@@ -35,15 +42,27 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const solo = () => M?.kind === 'solo', world = () => M?.kind === 'lichess';
   const li = new Lichess(store, store.get('lihost', undefined));
   const meName = () => world() ? li.me?.name ?? myName() : myName();
-  const mayMove = () => active() && (solo() || M.chess.turn() === M.me);
+  // Mon drapeau : celui choisi dans les réglages, sinon celui de Lichess ou de chess.com.
+  const myFlag = () => { const f = store.get('flag', ''); return f === 'none' ? '' : flagCode(f) || flagCode(li.me?.flag) || flagCode(store.get('profile', null)?.country); };
+  // Relecture : { ply, of, id }, ou null sur la position actuelle. Un nouveau coup ramène à la partie.
+  let look = null;
+  const seen = () => look && M && look.id === M.id && look.of === M.moves.length ? look.ply : null;
+  function goto(ply) {
+    if (!M) return;
+    const n = M.moves.length, to = Math.max(0, Math.min(n, ply));
+    look = to === n ? null : { ply: to, of: n, id: M.id };
+    render();
+  }
+  const mayMove = () => active() && seen() === null && (solo() || M.chess.turn() === M.me);
 
   /* ---------- Partie ---------- */
 
-  const chessOf = moves => { const c = new Chess(); for (const m of moves) c.move(m); return c; };
+  const chessOf = (moves, start) => { const c = start ? new Chess(start) : new Chess(); for (const m of moves) c.move(m); return c; };
   function begin(m) {
     stopBot(); stopSeek(); if (m.kind !== 'lichess') unfollow(); if (m.kind === 'friend') dropInvite();
     M = { moves: [], result: null, at: Date.now(), ...m };
-    M.chess = chessOf(M.moves);
+    M.start = special() ? startFen(M.mode, M.seed) : undefined;
+    M.chess = chessOf(M.moves, M.start); seed = draw(mode());
     if (M.conn) M.conn.match = M.id;
     M.clocks ??= M.time ? { w: M.time.base, b: M.time.base } : null;
     M.tick = Date.now();
@@ -72,9 +91,11 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     const c = M.chess;
     // Chez Lichess, c'est le serveur qui annonce la fin.
     if (world()) { save(); render(); return; }
+    const own = special() ? modeWin(M.mode, c) : null;
     if (c.isCheckmate()) finish(other(c.turn()), 'mate');
+    else if (own) finish(own.r, own.reason);
     else if (c.isStalemate()) finish('d', 'stalemate');
-    else if (c.isInsufficientMaterial()) finish('d', 'material');
+    else if (c.isInsufficientMaterial() && M.mode !== 'colline') finish('d', 'material');
     else if (c.isThreefoldRepetition()) finish('d', 'repetition');
     else if (c.isDrawByFiftyMoves()) finish('d', 'fifty');
     else { save(); render(); }
@@ -101,7 +122,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     } catch (err) { if (err.name !== 'AbortError' && M === m) note(err.message); }
   }
   // Au temps, un roi seul ne peut pas gagner.
-  const bareKing = c => M.chess.board().flat().filter(p => p?.color === c).length === 1;
+  const bareKing = c => M.mode !== 'colline' && M.chess.board().flat().filter(p => p?.color === c).length === 1;
   function tick() {
     if (!active() || !M.clocks) return;
     runClock();
@@ -116,8 +137,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   setInterval(tick, 200);
 
   function pgn() {
-    const c = chessOf(M.moves), d = new Date(M.at), names = solo() ? { w: 'Blancs', b: 'Noirs' } : { [M.me]: meName(), [other(M.me)]: M.opp.name };
-    const h = { Event: world() ? 'Partie Lichess' : 'Partie PabChess', Site: world() ? `https://lichess.org/${M.id}` : 'PabChess', Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+    const c = chessOf(M.moves, M.start), d = new Date(M.at), names = solo() ? { w: 'Blancs', b: 'Noirs' } : { [M.me]: meName(), [other(M.me)]: M.opp.name };
+    const h = { Event: world() ? 'Partie Lichess' : special() ? `PabChess : ${MODES[M.mode].name}` : 'Partie PabChess', Site: world() ? `https://lichess.org/${M.id}` : 'PabChess', Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
       White: names.w, Black: names.b, Result: { w: '1-0', b: '0-1', d: '1/2-1/2' }[M.result?.r] ?? '*' };
     if (world() && M.opp.elo && M.elo) Object.assign(h, { WhiteElo: String(M.me === 'w' ? M.elo : M.opp.elo), BlackElo: String(M.me === 'w' ? M.opp.elo : M.elo) });
     for (const k in h) c.setHeader(k, h[k].replace(/["\\]/g, ''));
@@ -133,8 +154,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       const me = { p: pid, n: meName() }, opp = { p: M.opp.pid, n: world() ? 'Joueurs Lichess' : M.opp.name };
       const g = { id: M.id, at: M.at, w: M.me === 'w' ? me : opp, b: M.me === 'w' ? opp : me, r };
       const key = { ai: 'botresults', lichess: 'liresults' }[M.kind] ?? 'results';
-      store.set(key, [...store.get(key, []).filter(x => x.id !== M.id), g].slice(-2000));
-      store.set('matches', [{ id: M.id, at: M.at, pgn: M.pgn, opp: M.opp.name, me: M.me, r }, ...store.get('matches', []).filter(x => x.id !== M.id)].slice(0, 60));
+      // Les autres modes ne comptent ni dans les points ni dans les statistiques.
+      if (!special()) store.set(key, [...store.get(key, []).filter(x => x.id !== M.id), g].slice(-2000));
+      store.set('matches', [{ id: M.id, at: M.at, pgn: M.pgn, opp: M.opp.name + modeName(M.mode), me: M.me, r }, ...store.get('matches', []).filter(x => x.id !== M.id)].slice(0, 60));
     }
     if (!solo() && r === M.me) rainHearts();
     save(); render();
@@ -184,9 +206,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       const me = e.white?.id === li.me?.id ? 'w' : 'b', o = me === 'w' ? e.black : e.white, mine = me === 'w' ? e.white : e.black;
       if (!world() || M.id !== id) begin({
         id, kind: 'lichess', me, at: e.createdAt, speed: e.speed, rated: e.rated, elo: mine?.rating,
-        opp: { pid: 'lichess', name: `${o?.title ? o.title + ' ' : ''}${o?.name ?? 'Anonyme'}`, elo: o?.rating }, time: e.clock ? { base: e.clock.initial, inc: e.clock.increment } : null,
+        opp: { pid: 'lichess', who: o?.id, name: `${o?.title ? o.title + ' ' : ''}${o?.name ?? 'Anonyme'}`, elo: o?.rating }, time: e.clock ? { base: e.clock.initial, inc: e.clock.increment } : null,
       });
       M.lost = false; M.sending = false;
+      if (M.opp.who && M.opp.flag === undefined) li.flag(M.opp.who).then(f => { if (world() && M.id === id) { M.opp.flag = flagCode(f); save(); renderPlayers(); } }, () => {});
       adopt(e.state);
     } else if (!world() || M.id !== id || !active()) return;
     else if (e.type === 'gameState') adopt(e);
@@ -264,7 +287,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     $('wjoin').hidden = at >= 0 || !li.on;
     $('wplace').textContent = at < 0 ? (li.on ? 'Inscrivez-vous une fois chez Lichess, puis revenez ici : vous apparaîtrez dans la liste.' : 'Connectez-vous pour y participer.')
       : team[at].elo ? `Vous êtes ${at + 1}${at ? 'e' : 'er'} sur ${ranked}.` : 'Vous êtes inscrit. Jouez une partie rapide classée pour obtenir votre place.';
-    $('wrank').innerHTML = team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
+    $('wrank').innerHTML = team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${flagHtml(p.flag)}${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
   }
   // Au retour de la page d'inscription, la liste est relue.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && team && li.on && !team.some(p => p.id === li.me.id)) loadTeam(true); });
@@ -282,10 +305,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     data: receive,
   }, store.get('broker', undefined));
   const goOnline = () => { store.set('netplay', true); net.start(code); };
-  const hello = () => ({ name: myName(), pid, code });
+  const hello = () => ({ name: myName(), pid, code, flag: myFlag() });
   const shareResults = conn => { const all = results().slice(-400); for (let i = 0; i < all.length; i += 30) send(conn, { t: 'results', list: all.slice(i, i + 30) }); };
   const who = d => typeof d.pid === 'string' && /^[\w-]{8,40}$/.test(d.pid) && d.pid !== pid && typeof d.name === 'string' && d.name.trim() && isCode(d.code)
-    ? { pid: d.pid, name: d.name.trim().slice(0, 25), code: d.code } : null;
+    ? { pid: d.pid, name: d.name.trim().slice(0, 25), code: d.code, flag: flagCode(d.flag) } : null;
   const befriend = p => store.set('friends', [p, ...friends().filter(f => f.pid !== p.pid && f.code !== p.code)].slice(0, 50));
 
   let resuming = false;
@@ -316,7 +339,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
         const p = who(d);
         if (!p || !(d.time in TIMES) || !['w', 'b', 'r'].includes(d.color)) return;
         if ((active() && !solo()) || offer || ask) return void send(conn, { t: 'busy' });
-        openOffer({ conn, ...p, time: d.time, color: d.color });
+        openOffer({ conn, ...p, time: d.time, color: d.color, mode: hasMode(d.mode, 'friend') ? d.mode : 'classique' });
         break;
       }
       case 'cancel': if (offer?.conn === conn) closeOffer(); break;
@@ -326,9 +349,13 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       case 'accept': {
         const p = who(d);
         if (ask?.conn !== conn || !p || typeof d.id !== 'string' || d.id.length > 40) return;
+        // Un ancien PabChess ne connaît pas les modes : il répond sans, et la partie est classique.
+        const gm = d.mode === ask.mode ? d.mode : 'classique';
+        if (!goodSeed(gm, d.seed ?? 0)) return;
         const a = ask; endAsk(); befriend(p); shareResults(conn);
         // L'accord ne peut pas changer la couleur que j'ai demandée.
-        begin({ id: d.id, kind: 'friend', me: a.color === 'r' ? (d.white ? 'w' : 'b') : a.color, opp: p, time: parseTime(a.time), timeKey: a.time, conn });
+        begin({ id: d.id, kind: 'friend', me: a.color === 'r' ? (d.white ? 'w' : 'b') : a.color, opp: p, time: parseTime(a.time), timeKey: a.time, mode: gm, seed: d.seed ?? 0, conn });
+        if (gm !== a.mode) note(`${p.name} n’a pas la dernière version de PabChess : la partie est classique.`);
         break;
       }
       case 'resume':
@@ -365,19 +392,19 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   /* ---------- Demandes de partie ---------- */
 
-  async function challenge(to, name, time, color, absent) {
+  async function challenge(to, name, time, color, absent, gm = 'classique') {
     note('');
     if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
     if (!isCode(to)) return note('Ce code n’est pas valide : il contient 8 lettres ou chiffres.');
     if (to === code) return note('C’est votre propre code. Entrez celui de votre ami.');
     if (ask) return;
-    const a = ask = { code: to, name, time, color };
+    const a = ask = { code: to, name, time, color, mode: gm };
     renderLobby();
     try {
       const conn = await net.connect(to);
       if (ask !== a) return conn.close();
       a.conn = conn;
-      send(conn, { t: 'challenge', ...hello(), time, color });
+      send(conn, { t: 'challenge', ...hello(), time, color, mode: gm });
       a.timer = setTimeout(() => { if (ask === a) { send(conn, { t: 'cancel' }); endAsk(); note('Pas de réponse à votre demande.'); } }, 60000);
       renderLobby();
     } catch (err) {
@@ -401,7 +428,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (invite.code === code) { dropInvite(); opponent = 'friend'; note('C’est votre propre lien : envoyez-le à un ami.'); return; }
     opponent = 'friend';
     $('invfrom').textContent = `${invite.name} vous invite à jouer`;
-    $('invinfo').textContent = `${TIMES[invite.time]}, ${{ w: 'vous aurez les Noirs', b: 'vous aurez les Blancs', r: 'couleurs au hasard' }[invite.color]}.`;
+    $('invinfo').textContent = `${TIMES[invite.time]}${modeName(invite.mode)}, ${{ w: 'vous aurez les Noirs', b: 'vous aurez les Blancs', r: 'couleurs au hasard' }[invite.color]}.`;
     $('invname').value = myName() === 'Moi' ? '' : myName();
     $('invlinkbox').hidden = Boolean(store.get('user', ''));
   }
@@ -415,7 +442,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       if (!joining) return;
       sayInvite(`${invite.name} n’a pas encore ouvert PabChess. Gardez cette page ouverte, nouvel essai dans un instant…`);
       again = setTimeout(join, 5000);
-    });
+    }, invite.mode);
   }
   $('invited').onsubmit = async e => {
     e.preventDefault();
@@ -433,7 +460,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   };
   $('invno').onclick = () => { dropInvite(); if (ask) { if (ask.conn) send(ask.conn, { t: 'cancel' }); endAsk(); } render(); };
   $('invite').onclick = async () => {
-    const url = inviteLink({ code, name: myName(), time: $('ltime').value, color: $('lcolor').value });
+    const url = inviteLink({ code, name: myName(), time: $('ltime').value, color: $('lcolor').value, mode: mode() });
     $('invurl').hidden = false; $('invurl').value = url;
     let text = 'Lien copié';
     try {
@@ -450,7 +477,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     offer = o;
     o.timer = setTimeout(() => answer(false), 60000);
     $('offertext').innerHTML = `<b>${esc(o.name)}</b> vous défie`;
-    $('offerinfo').textContent = `${TIMES[o.time]}, ${{ w: 'vous jouez les Noirs', b: 'vous jouez les Blancs', r: 'couleurs au hasard' }[o.color]}`;
+    $('offerinfo').textContent = `${TIMES[o.time]}${modeName(o.mode)}, ${{ w: 'vous jouez les Noirs', b: 'vous jouez les Blancs', r: 'couleurs au hasard' }[o.color]}`;
     $('offer').showPopover();
     document.title = `♟ ${o.name} vous défie`;
   }
@@ -460,10 +487,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (!o) return;
     closeOffer();
     if (!yes) return void send(o.conn, { t: 'refuse' });
-    const white = o.color === 'r' ? Math.random() < 0.5 : o.color === 'w', id = crypto.randomUUID();
-    if (!send(o.conn, { t: 'accept', ...hello(), id, white })) return;
-    befriend({ pid: o.pid, name: o.name, code: o.code }); shareResults(o.conn);
-    begin({ id, kind: 'friend', me: white ? 'b' : 'w', opp: { pid: o.pid, name: o.name, code: o.code }, time: parseTime(o.time), timeKey: o.time, conn: o.conn });
+    const white = o.color === 'r' ? Math.random() < 0.5 : o.color === 'w', id = crypto.randomUUID(), n = draw(o.mode);
+    if (!send(o.conn, { t: 'accept', ...hello(), id, white, mode: o.mode, seed: n })) return;
+    befriend({ pid: o.pid, name: o.name, code: o.code, flag: o.flag }); shareResults(o.conn);
+    begin({ id, kind: 'friend', me: white ? 'b' : 'w', opp: { pid: o.pid, name: o.name, code: o.code, flag: o.flag }, time: parseTime(o.time), timeKey: o.time, mode: o.mode, seed: n, conn: o.conn });
   }
   $('offeryes').onclick = () => answer(true);
   $('offerno').onclick = () => answer(false);
@@ -472,19 +499,26 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   const note = t => { $('mnote').textContent = t; };
   const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  let caps = captures(new Chess());
+  // Pièces prises, groupées par sorte, et avance en points.
+  const capsHtml = (c, { taken, lead }) => taken.length || lead ? `<span class="caps" data-board="${$('arena').dataset.board}" role="img" aria-label="${taken.length} pièce${taken.length > 1 ? 's' : ''} prise${taken.length > 1 ? 's' : ''}${lead ? `, avance de ${lead}` : ''}" title="${taken.length} pièce${taken.length > 1 ? 's' : ''} prise${taken.length > 1 ? 's' : ''}">${taken.map((t, i) => `<i class="pc ${other(c)}${t}${i && taken[i - 1] !== t ? ' new' : ''}"></i>`).join('')}${lead ? `<em>+${lead}</em>` : ''}</span>` : '';
   function renderPlayers() {
     const row = c => {
       const name = solo() ? (c === 'w' ? 'Blancs' : 'Noirs') : M ? (c === M.me ? meName() : M.opp.name) : c === 'w' ? myName() : 'Adversaire';
       const on = active() && M.chess.turn() === c;
-      return `<span class="chip ${c}"></span><b>${esc(name)}</b>${world() && (c === M.me ? M.elo : M.opp.elo) ? `<small>${c === M.me ? M.elo : M.opp.elo}</small>` : ''}${M?.clocks ? `<time class="${on ? 'on' : ''}${M.clocks[c] < 20000 ? ' low' : ''}">${clock(M.clocks[c])}</time>` : on ? '<time class="on">Au trait</time>' : ''}`;
+      const flag = solo() ? '' : flagHtml(c === (M?.me ?? 'w') ? myFlag() : M?.opp.flag);
+      return `<span class="chip ${c}"></span>${flag}<b>${esc(name)}</b>${world() && (c === M.me ? M.elo : M.opp.elo) ? `<small>${c === M.me ? M.elo : M.opp.elo}</small>` : ''}${M ? capsHtml(c, caps[c]) : ''}${M?.clocks ? `<time class="${on ? 'on' : ''}${M.clocks[c] < 20000 ? ' low' : ''}">${clock(M.clocks[c])}</time>` : on ? '<time class="on">Au trait</time>' : ''}`;
     };
     const c = board.flipped ? 'w' : 'b';
     for (const [id, x] of [['mtop', c], ['mbottom', other(c)]]) { const h = row(x); if ($(id).dataset.h !== h) $(id).innerHTML = $(id).dataset.h = h; }
   }
   const btn = (act, text, cls = '') => `<button data-act="${act}" class="${cls}">${text}</button>`;
   function render() {
-    const c = M?.chess ?? new Chess(), m = c.history({ verbose: true }).at(-1);
-    board.show({ fen: c.fen(), from: m?.from, to: m?.to, live: mayMove(), animate: !still() });
+    const c = M?.chess ?? new Chess(startFen(mode(), seed)), at = seen(), v = at === null ? c : chessOf(M.moves.slice(0, at), M.start), m = v.history({ verbose: true }).at(-1), last = M?.moves.length ?? 0;
+    caps = captures(v);
+    $('mfirst').disabled = $('mprev').disabled = !last || at === 0; $('mnext').disabled = $('mlast').disabled = at === null;
+    $('mlook').hidden = at === null; $('mlook').textContent = at === null ? '' : `${at ? `Coup ${at} sur ${last}` : 'Position de départ'} : revenir à la partie`;
+    board.show({ fen: v.fen(), from: m?.from, to: m?.to, live: mayMove(), animate: !still() });
     renderPlayers();
     $('mcard').hidden = !M;
     if (M) {
@@ -494,6 +528,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       $('mtext').textContent = r ? REASON[r.reason][0].toUpperCase() + REASON[r.reason].slice(1) + '.' + (M.now ? ` Votre Elo : ${M.now} (${M.gain > 0 ? '+' : M.gain < 0 ? '−' : '='}${M.gain ? Math.abs(M.gain) : ''}).` : '')
         : M.lost ? 'Reconnexion en cours. La partie reprendra toute seule.'
         : M.drawFrom === other(M.me) ? `${M.opp.name} propose la nulle.` : M.drawFrom ? 'Nulle proposée.' : c.isCheck() ? 'Échec !' : M.gone ? `${M.opp.name} a quitté la partie.` : world() && M.hurry && mine && M.moves.length < 2 ? 'Jouez vite votre premier coup, sinon la partie sera annulée.' : '';
+      if (M.mode === 'echecs3') $('mtext').textContent += (n => ` Échecs donnés : Blancs ${n.w}, Noirs ${n.b}.`)(checksBy(c));
+      else if (special() && !$('mtext').textContent) $('mtext').textContent = `${MODES[M.mode].name}. ${MODES[M.mode].text}`;
       $('mcard').className = r ? (r.r === 'd' ? 'draw' : r.r === M.me ? 'win' : 'loss') : '';
       $('mbuttons').innerHTML = r ? (M.pgn ? btn('analyse', 'Analyser la partie', 'primary') : '') + btn('again', world() ? 'Autre adversaire' : 'Revanche') + btn('leave', 'Nouvelle partie')
         : M.drawFrom === other(M.me) ? btn('drawyes', 'Accepter la nulle', 'primary') + btn('drawno', 'Refuser')
@@ -506,8 +542,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
         $('mbuttons').innerHTML = (M.moves.length ? btn('undo', 'Annuler le coup') + btn('analyse', 'Analyser la partie', 'primary') + btn('restart', 'Recommencer') : '') + btn('leave', 'Quitter');
       }
       const san = c.history().map(sanFr);
-      $('mmoves').innerHTML = san.map((s, i) => i % 2 ? `<span>${esc(s)}</span>` : `<i>${i / 2 + 1}.</i><span>${esc(s)}</span>`).join(' ');
-      $('mmoves').scrollTop = 1e6;
+      $('mmoves').innerHTML = san.map((s, i) => `${i % 2 ? '' : `<i>${i / 2 + 1}.</i>`}<button type="button" data-ply="${i + 1}"${i + 1 === (at ?? last) ? ' aria-current="true"' : ''}>${esc(s)}</button>`).join(' ');
+      const now = $('mmoves').querySelector('[aria-current]');
+      if (at === null) $('mmoves').scrollTop = 1e6; else if (now) $('mmoves').scrollTop = now.offsetTop - $('mmoves').offsetTop - 50;
     }
     renderLobby(); renderStats(); changed();
   }
@@ -516,13 +553,16 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend'); $('tosolo').setAttribute('aria-pressed', opponent === 'solo'); $('toworld').setAttribute('aria-pressed', opponent === 'world'); renderWorld(); $('solobox').hidden = opponent !== 'solo';
     $('aiform').hidden = opponent !== 'ai'; $('friendbox').hidden = opponent !== 'friend';
     const on = net.state !== 'off';
+    $('modebox').hidden = opponent === 'world' || (opponent === 'friend' && (net.state !== 'on' || Boolean(invite) || Boolean(ask)));
+    for (const b of $('modes').children) { b.hidden = !hasMode(b.dataset.mode, opponent); b.setAttribute('aria-pressed', b.dataset.mode === mode()); }
+    $('modeinfo').textContent = MODES[mode()].text + (mode() === 'classique' ? '' : ' Ces parties ne comptent pas dans le classement.');
     $('offline').hidden = !online; $('connect').hidden = online || on || Boolean(invite); $('connected').hidden = online || !on || Boolean(invite);
     $('invited').hidden = !invite; $('invgo').hidden = $('invname').disabled = joining; $('invno').textContent = joining ? 'Annuler' : 'Non merci';
     $('invitebox').hidden = Boolean(ask) || net.state !== 'on';
     if (invite && ask?.conn) sayInvite(`Demande envoyée à ${invite.name}, en attente de sa réponse…`);
     $('friendform').hidden = Boolean(ask) || net.state !== 'on'; $('waiting').hidden = !ask;
     $('waittext').textContent = ask?.conn ? `Demande envoyée${ask.name ? ` à ${ask.name}` : ''}, en attente de sa réponse…` : 'Recherche du joueur…';
-    $('friendlist').innerHTML = friends().map(f => `<li><span><b>${esc(f.name)}</b><small>${showCode(f.code)}</small></span><button type="button" data-code="${f.code}">Défier</button><button type="button" class="x" data-forget="${f.code}" aria-label="Retirer ${esc(f.name)}">✕</button></li>`).join('');
+    $('friendlist').innerHTML = friends().map(f => `<li><span><b>${flagHtml(f.flag)}${esc(f.name)}</b><small>${showCode(f.code)}</small></span><button type="button" data-code="${f.code}">Défier</button><button type="button" class="x" data-forget="${f.code}" aria-label="Retirer ${esc(f.name)}">✕</button></li>`).join('');
     $('friendsbox').hidden = !friends().length || Boolean(ask) || net.state !== 'on';
   }
   const table = (head, rows) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
@@ -543,13 +583,24 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   /* ---------- Commandes ---------- */
 
-  const startBot = (level, color) => begin({ id: crypto.randomUUID(), kind: 'ai', level, me: color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color, opp: { pid: 'ordi-' + level, name: `Ordinateur (${BOTS[level].name})` }, time: null });
+  const step = d => goto((seen() ?? M?.moves.length ?? 0) + d);
+  $('mfirst').onclick = () => goto(0); $('mprev').onclick = () => step(-1); $('mnext').onclick = () => step(1); $('mlast').onclick = $('mlook').onclick = () => goto(Infinity);
+  $('mmoves').onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.ply); };
+  addEventListener('keydown', e => {
+    if (!M || $('match').hidden || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea')) return;
+    const k = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => goto(0), End: () => goto(Infinity) }[e.key];
+    if (k) { e.preventDefault(); k(); }
+  });
+
+  $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button type="button" data-mode="${k}">${m.name}</button>`).join('');
+  $('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; wanted = b.dataset.mode; seed = draw(wanted); if (!M) board.view = null; render(); };
+  const startBot = (level, color, gm = 'classique', n = draw(gm), me = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color) => begin({ id: crypto.randomUUID(), kind: 'ai', level, mode: gm, seed: gm === 'avantage' ? +(me === 'w') : n, me, opp: { pid: 'ordi-' + level, name: `Ordinateur (${BOTS[level].name})` }, time: null });
   $('ailevel').innerHTML = BOTS.map((b, i) => `<option value="${i}"${i === store.get('bot', 1) ? ' selected' : ''}>${b.name}</option>`).join('');
   $('ltime').innerHTML = $('ftime').innerHTML = Object.entries(TIMES).map(([k, t]) => `<option value="${k}"${k === '600+0' ? ' selected' : ''}>${t}</option>`).join('');
-  $('aiform').onsubmit = e => { e.preventDefault(); note(''); store.set('bot', +$('ailevel').value); startBot(+$('ailevel').value, $('aicolor').value); };
-  const startSolo = () => begin({ id: crypto.randomUUID(), kind: 'solo', me: 'w', opp: { pid: 'seul', name: 'Noirs' }, time: null });
-  $('startsolo').onclick = () => { note(''); startSolo(); };
-  $('toworld').onclick = () => { opponent = 'world'; note(''); renderLobby(); };
+  $('aiform').onsubmit = e => { e.preventDefault(); note(''); store.set('bot', +$('ailevel').value); startBot(+$('ailevel').value, $('aicolor').value, mode(), seed); };
+  const startSolo = (gm = 'classique', n = draw(gm)) => begin({ id: crypto.randomUUID(), kind: 'solo', mode: gm, seed: n, me: 'w', opp: { pid: 'seul', name: 'Noirs' }, time: null });
+  $('startsolo').onclick = () => { note(''); startSolo(mode(), seed); };
+  $('toworld').onclick = () => { opponent = 'world'; note(''); render(); };
   $('wpace').innerHTML = Object.entries(PACES).map(([k, t]) => `<option value="${k}"${k === store.get('lipace', '10+0') ? ' selected' : ''}>${t}</option>`).join('');
   $('wrated').checked = store.get('lirated', true);
   $('wform').onsubmit = e => { e.preventDefault(); seek(); };
@@ -559,9 +610,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     try { if (await li.login()) points(0); } catch (err) { worldNote(err.message); } finally { $('wconnect').disabled = false; renderLobby(); }
   };
   $('wout').onclick = async () => { if (active() && world()) return; stopSeek(); try { await li.logout(); worldNote(''); } catch { worldNote('Déconnecté ici. Lichess n’a pas répondu : vous pouvez aussi retirer l’accès de PabChess dans vos réglages Lichess.'); } renderLobby(); };
-  $('tosolo').onclick = () => { opponent = 'solo'; note(''); renderLobby(); };
-  $('toai').onclick = () => { opponent = 'ai'; note(''); renderLobby(); };
-  $('tofriend').onclick = () => { opponent = 'friend'; note(''); renderLobby(); };
+  $('tosolo').onclick = () => { opponent = 'solo'; note(''); render(); };
+  $('toai').onclick = () => { opponent = 'ai'; note(''); render(); };
+  $('tofriend').onclick = () => { opponent = 'friend'; note(''); render(); };
   $('myname').value = myName() === 'Moi' ? '' : myName();
   $('connect').onsubmit = e => { e.preventDefault(); const n = $('myname').value.trim(); if (!n) return; store.set('name', n.slice(0, 25)); goOnline(); render(); };
   $('mycode').textContent = showCode(code);
@@ -570,10 +621,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     setTimeout(() => { $('copycode').textContent = 'Copier'; }, 1800);
   };
   $('disconnect').onclick = () => { if (active() && M.kind === 'friend') return; store.set('netplay', false); net.stop(); };
-  $('friendform').onsubmit = e => { e.preventDefault(); const c = cleanCode($('fcode').value); challenge(c, friends().find(f => f.code === c)?.name, $('ftime').value, $('fcolor').value); };
+  $('friendform').onsubmit = e => { e.preventDefault(); const c = cleanCode($('fcode').value); challenge(c, friends().find(f => f.code === c)?.name, $('ftime').value, $('fcolor').value, undefined, mode()); };
   $('friendlist').onclick = e => {
     const d = e.target.closest('button')?.dataset;
-    if (d?.code) challenge(d.code, friends().find(f => f.code === d.code)?.name, $('ftime').value, $('fcolor').value);
+    if (d?.code) challenge(d.code, friends().find(f => f.code === d.code)?.name, $('ftime').value, $('fcolor').value, undefined, mode());
     if (d?.forget) { store.set('friends', friends().filter(f => f.code !== d.forget)); renderLobby(); }
   };
   $('unask').onclick = () => { send(ask?.conn, { t: 'cancel' }); endAsk(); };
@@ -596,13 +647,13 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     else if (act === 'drawno') { M.drawFrom = null; send(M.conn, { t: 'drawno', id: M.id }); render(); }
     else if (act === 'drop') { M = null; save(); render(); }
     else if (act === 'analyse') analyse(M.pgn ?? pgn());
-    else if (act === 'undo' && solo()) { M.moves.pop(); M.chess = chessOf(M.moves); M.result = null; M.pgn = undefined; save(); render(); }
-    else if (act === 'restart') startSolo();
+    else if (act === 'undo' && solo()) { M.moves.pop(); M.chess = chessOf(M.moves, M.start); M.result = null; M.pgn = undefined; save(); render(); }
+    else if (act === 'restart') startSolo(M.mode);
     else if (act === 'leave') { M = null; save(); render(); }
     else if (act === 'again') {
       if (world()) { M = null; save(); render(); seek(); }
-      else if (M.kind === 'ai') startBot(M.level, other(M.me));
-      else { opponent = 'friend'; challenge(M.opp.code, M.opp.name, M.timeKey ?? '0', other(M.me)); $('waiting').scrollIntoView({ block: 'center' }); }
+      else if (M.kind === 'ai') startBot(M.level, other(M.me), M.mode);
+      else { opponent = 'friend'; challenge(M.opp.code, M.opp.name, M.timeKey ?? '0', other(M.me), undefined, M.mode); $('waiting').scrollIntoView({ block: 'center' }); }
     }
   };
   $('past').onclick = e => { const b = e.target.closest('button'); if (b) analyse(store.get('matches', [])[b.dataset.i].pgn); };
@@ -611,7 +662,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   const live = store.get('live', null);
   if (live?.moves && live.opp) try {
-    M = { ...live, chess: chessOf(live.moves), tick: Date.now(), lost: live.kind !== 'ai' && live.kind !== 'solo', sure: false };
+    M = { ...live, chess: chessOf(live.moves, live.start), tick: Date.now(), lost: live.kind !== 'ai' && live.kind !== 'solo', sure: false };
     board.flipped = M.me === 'b';
     if (M.kind === 'friend') opponent = 'friend';
     if (world()) { opponent = 'world'; if (online || !li.on) M = null; else follow(M.id); }
@@ -626,5 +677,5 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     returned = true; opponent = 'world'; worldNote('Connexion à Lichess…');
     li.back().then(() => { sayWorld = ''; points(0); }, err => { sayWorld = err.message; }).finally(renderLobby);
   }
-  return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
+  return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; renderPlayers(); }, redraw: renderPlayers };
 }

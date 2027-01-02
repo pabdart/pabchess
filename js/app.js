@@ -1,3 +1,4 @@
+import { flagEmoji, flagList } from './flags.js';
 import { Chess } from '../vendor/chess.js';
 import { BAD, CLASSES, buildReport, estimateElo, expandLine, explain, formatScore, judgeMove, lineToText, negate, parseGame, ratingOf, sanFr, sanSpoken, terminalScore, winProb } from './analysis.js';
 import { analyseAll, stopAll } from './engine.js';
@@ -178,7 +179,8 @@ const phaseIcon = v => { const k = v >= 95 ? 'best' : v >= 87 ? 'excellent' : v 
 // Niveau du joueur lié, sur ses 50 dernières parties analysées.
 function saveLevel() {
   const c = myColor(), index = c && S.report[c].index;
-  if (!c || index === null) return;
+  // Une autre position de départ fausserait le niveau estimé.
+  if (!c || index === null || S.game.headers.FEN || /^PabChess :/.test(S.game.headers.Event)) return;
   const key = gameKey(S.game), list = store.get('level', []).filter(g => g.key !== key);
   store.set('level', [...list, { key, index, rating: ratingOf(S.game.headers, c), user: store.get('user', '').toLowerCase() }].slice(-50));
 }
@@ -861,6 +863,9 @@ for (const id of ['arrows', 'motion']) {
   $(id).onchange = () => { store.set(id, $(id).checked); document.body.classList.toggle('still', still()); if (S.game) render(); };
 }
 document.body.classList.toggle('still', still());
+$('flag').innerHTML = [['', 'Automatique'], ['none', 'Aucun'], ...flagList()].map(([c, n]) => `<option value="${c}">${c && c !== 'none' ? flagEmoji(c) + ' ' : ''}${esc(n)}</option>`).join('');
+$('flag').value = store.get('flag', '');
+$('flag').onchange = () => { store.set('flag', $('flag').value); play.redraw(); };
 
 setupFloats($('home'), still);
 

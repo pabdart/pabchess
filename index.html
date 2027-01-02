@@ -131,7 +131,8 @@
     <div class="player" id="mtop"></div>
     <div id="arenarow"><div id="arena" data-board="marine"></div></div>
     <div class="player" id="mbottom"></div>
-    <div id="mtools"><button id="mflip">Retourner</button></div>
+    <div id="mtools"><button id="mfirst" aria-label="Début de la partie">⏮</button><button id="mprev" aria-label="Coup précédent">◀</button><button id="mnext" aria-label="Coup suivant">▶</button><button id="mlast" aria-label="Revenir à la partie">⏭</button><button id="mflip">Retourner</button></div>
+    <button id="mlook" hidden></button>
   </div>
   <div id="mpanel">
     <h1>Jouer</h1>
@@ -143,6 +144,7 @@
     </div>
     <div id="lobby">
       <div id="versus" role="group" aria-label="Adversaire"><button id="toai" aria-pressed="true">Ordinateur</button><button id="toworld" aria-pressed="false">En ligne</button><button id="tofriend" aria-pressed="false">Un ami</button><button id="tosolo" aria-pressed="false">Seul</button></div>
+      <div id="modebox"><h2>Mode de jeu</h2><div id="modes" role="group" aria-label="Mode de jeu"></div><p id="modeinfo" class="hint"></p></div>
       <form id="aiform">
         <label class="set">Niveau <select id="ailevel"></select></label>
         <label class="set">Votre couleur <select id="aicolor"><option value="r">Au hasard</option><option value="w">Blancs</option><option value="b">Noirs</option></select></label>
@@ -337,6 +339,7 @@
     <option value="marine">PabChess</option><option value="bois">Bois</option><option value="vert">Vert</option>
     <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>
   <label class="set" id="voiceset">Voix <select id="voicepick"></select></label>
+  <label class="set">Votre drapeau <select id="flag"></select></label>
   <label class="set">Flèches sur l’échiquier <input type="checkbox" id="arrows"></label>
   <label class="set">Animations <input type="checkbox" id="motion"></label>
   <button id="guide">Revoir le guide</button>

@@ -16,7 +16,7 @@ export async function profile(user) {
   const ratings = ['bullet', 'blitz', 'rapid', 'daily']
     .map(k => [k, stats['chess_' + k]?.last?.rating]).filter(([, r]) => r);
   // p.username est en minuscules ; l'adresse du profil garde la casse choisie par le joueur.
-  return { name: p.url?.split('/').pop() || p.username, avatar: p.avatar || '', ratings };
+  return { name: p.url?.split('/').pop() || p.username, avatar: p.avatar || '', country: p.country?.split('/').pop() ?? '', ratings };
 }
 
 // Dernières parties, les plus récentes d'abord. `older` : archives restantes à charger.

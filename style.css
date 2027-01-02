@@ -680,5 +680,20 @@ body.still #brand{transition:none}
 .player small{font-size:14px;opacity:.8;margin-left:6px}
 @media(max-width:480px){#versus button{font-size:15px;padding:0 2px}}
 #wteam{margin:20px 0}#wjoin{display:block;padding:12px 18px;margin-bottom:12px;border-radius:22px;text-align:center;font-weight:700;text-decoration:none;background:var(--accent);color:var(--onaccent)}#wjoin[hidden]{display:none}#wplace{font-weight:600}
+/* Relecture pendant la partie, pièces prises et drapeaux */
+#mtools #mflip{flex:1.9}#mtools button:disabled{opacity:.4}
+#mlook{width:100%;margin-top:8px;border:0;border-radius:22px;background:var(--gold,#ffc83d);color:#1d1833;font-weight:700}#mlook[hidden]{display:none}
+#mcard #mmoves button{min-height:0;padding:1px 7px;margin-right:2px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:600}
+#mcard #mmoves button:hover{background:#8883}#mcard #mmoves button[aria-current]{background:var(--accent);color:var(--onaccent)}
+.flag{font-size:19px;line-height:1;flex:none}:is(#friendlist,#wrank) .flag{margin-right:7px;font-size:17px}
+.caps{display:flex;align-items:center;flex:none;height:30px;margin:-2px 0;padding:0 9px 0 5px;border-radius:12px;background:#dfe5f6;box-shadow:none!important}
+.caps .pc{position:relative;inset:auto;flex:none;width:27px;height:27px}.caps .pc+.pc{margin-left:-15px}.caps .pc.new{margin-left:-6px}
+.caps em{margin-left:5px;font-style:normal;font-weight:700;font-size:13px;color:#1d1833}
+@media(max-width:480px){#mstage .player{gap:7px}.caps .pc{width:21px;height:21px}.caps .pc+.pc{margin-left:-14px}.caps .pc.new{margin-left:-7px}.caps{padding:0 6px 0 3px}}
+
+/* Modes de jeu */
+#modebox{margin-bottom:16px}#modebox h2{margin:4px 0 10px}#modes{display:flex;flex-wrap:wrap;gap:8px}#modes button{min-height:40px;padding:0 15px;border:0;background:var(--fill);color:var(--ink);font-weight:600}#modes button[hidden]{display:none}
+#modes [aria-pressed=true]{background:var(--accent);color:var(--onaccent)}#modeinfo{margin-top:10px}
+
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
