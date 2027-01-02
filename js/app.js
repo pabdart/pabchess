@@ -900,6 +900,7 @@ async function showPhoto(blob) {
   if (wallUrl) URL.revokeObjectURL(wallUrl);
   wallUrl = blob ? URL.createObjectURL(blob) : null;
   $('wall').firstElementChild.style.backgroundImage = blob ? `url(${wallUrl})` : '';
+  $('home').classList.toggle('nophoto', !blob);
   $('wall').hidden = $('photodrop').hidden = $('phototune').hidden = !blob;
   showPlace(); photoShown();
   $('photopick').textContent = blob ? 'Changer' : 'Choisir une photo';
@@ -909,19 +910,23 @@ const PHOTO_HINT = $('photomsg').textContent;
 setDim(store.get('dim', 45));
 $('dim').oninput = e => { setDim(e.target.value); store.set('dim', +e.target.value); };
 $('photopick').onclick = () => $('photofile').click();
-$('photofile').onchange = async e => {
-  const file = e.target.files[0];
-  e.target.value = '';
+$('homephoto').onclick = () => $('photofile').click();
+$('photofile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; usePhoto(file); };
+// Une image glissée sur l'accueil devient aussi la photo de fond.
+$('home').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+$('home').addEventListener('drop', e => { const file = e.dataTransfer.files[0]; if (file) { e.preventDefault(); usePhoto(file); } });
+async function usePhoto(file) {
   if (!file) return;
   let blob;
   $('photomsg').textContent = 'Préparation de la photo…';
-  try { blob = await shrink(file); } catch { $('photomsg').textContent = 'Cette image ne peut pas être lue. Essayez une photo JPG ou PNG.'; return; }
+  try { blob = await shrink(file); } catch { $('photomsg').textContent = 'Cette image ne peut pas être lue. Essayez une photo JPG ou PNG.'; $('homemsg').textContent = $('photomsg').textContent; return; }
+  $('homemsg').textContent = '';
   if (pink() && store.get('photopink', null) === null) { setPink(true); store.set('photopink', true); }
   setPlace({}); await showPhoto(blob);
   try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
-};
+}
 $('photodrop').onclick = async () => { showPhoto(null); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
-loadPhoto().then(b => b && showPhoto(b)).catch(() => {});
+loadPhoto().then(showPhoto).catch(() => showPhoto(null));
 
 const STEPS = [
   ['nav', 'Parcourez la partie', 'Avancez coup par coup avec ces boutons, ou avec les flèches du clavier.'],

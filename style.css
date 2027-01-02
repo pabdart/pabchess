@@ -653,5 +653,6 @@ html:not([data-colors=orange]) #wall.pinkonly{display:none}
 @media(min-width:700px) and (max-width:1000px){#floats b:nth-child(1){width:74px;left:104px;top:6px}#floats b:nth-child(3){width:54px;left:44%;top:12px}html:not([data-colors=orange]) #floats b:nth-child(2){display:block;width:74px;right:215px;top:6px}}
 /* Le visage reste dégagé : le masque et la rose de droite s'effacent. */
 @media(min-width:1001px){[data-colors=orange] #home.photo #floats :is(i:nth-of-type(2),i:nth-of-type(4),.rose){display:none}}
+html:not([data-colors=orange]) #homephoto,#home:not(.nophoto) #homephoto{display:none}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
