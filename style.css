@@ -118,14 +118,7 @@ progress{width:100%;height:10px;margin-top:8px;accent-color:var(--accent)}
 #graph .dot{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--c);border:1.5px solid #fff}
 #graph .cur{position:absolute;inset-block:0;width:2px;margin-left:-1px;background:#f0b62a}
 
-#accuracy{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
-#accuracy div{padding:12px 16px}
-#accuracy .w{background:#fff;color:#1d1833}#accuracy .b{background:#1d1833;color:#fff}
-#accuracy b{display:block;font-size:34px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
-#accuracy span{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-#accuracy .elo{margin-top:8px;font-size:15px;white-space:normal}
-#accuracy .elo strong{font-size:19px}
 #elonote{margin-top:8px}
 #level{margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--fill)}
 #level strong{font-size:24px;font-weight:800}
@@ -151,7 +144,6 @@ td{padding:4px 0;font-weight:800}
 #classes td button{min-width:56px;min-height:38px;font-weight:800;border:0;color:var(--accent);background:none}
 #classes td button:hover{background:var(--fill)}
 #classes td.zero{color:var(--soft);font-weight:400;height:46px}
-#phases td,#phases th{height:42px}
 footer{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);color:var(--soft);font-size:13px;max-width:70ch}
 
 dialog{width:min(600px,calc(100vw - 24px));max-height:min(760px,calc(100dvh - 24px));padding:20px;border:0;border-radius:14px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007}
@@ -385,7 +377,6 @@ html[data-colors=marine]{--bg:light-dark(#fff,#0a0d3a);--ink:light-dark(#10156a,
 [data-colors=marine] #graph{background:#10156a}[data-colors=marine] #graph .cur{background:#6f86d6}
 [data-colors=marine] #bubble .primary{background:#262c87;color:#fff}
 [data-colors=marine] #spot{box-shadow:0 0 0 4px #adbbdd,0 0 0 200vmax #070a30c4}
-[data-colors=marine] #accuracy>:last-child{background:#10156a}
 [data-colors=marine] :is(#tabs,#find) :focus-visible,[data-colors=marine] #side :focus-visible{outline-color:#fff}
 
 /* ---------- Noir et orange ---------- */
@@ -466,7 +457,7 @@ body:not(.still) #mcard:is(.win,.loss,.draw){animation:bloom .7s var(--soft-spri
 #bento .homelist{background:#0000001f;box-shadow:none}
 #floats b{position:absolute;inset:auto;width:clamp(90px,11vw,160px);aspect-ratio:1;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 16px 20px #0006);animation:float 9s ease-in-out infinite alternate}
 #floats b:nth-child(1){left:max(8%,96px);top:190px;rotate:-14deg}#floats b:nth-child(2){right:6%;top:170px;rotate:13deg;animation-duration:11s;animation-delay:-4s}
-#floats b:nth-child(3){left:15%;top:24px;width:80px;rotate:10deg;animation-duration:13s;animation-delay:-7s}#floats b:nth-child(4){right:15%;top:18px;width:74px;rotate:-10deg;animation-duration:12s;animation-delay:-2s}
+#floats b:nth-child(3){left:15%;top:24px;width:80px;rotate:10deg;animation-duration:13s;animation-delay:-7s}#floats b:nth-child(4){right:21%;top:18px;width:74px;rotate:-10deg;animation-duration:12s;animation-delay:-2s}
 @keyframes float{from{transform:translateY(-12px)}to{transform:translateY(14px) rotate(5deg)}}
 body:not(.still) #bento article{animation:rise .8s var(--soft-spring) backwards;animation-delay:.15s}body:not(.still) #bento article+article{animation-delay:.25s}body:not(.still) #bento article+article+article{animation-delay:.35s}
 body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
@@ -491,5 +482,34 @@ body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
 #classes th .badge{width:30px;height:30px;font-size:19px}
 #classes td button{font-size:21px;color:color-mix(in oklab,var(--c) 74%,light-dark(#000,#fff))}
 #graph .dot{width:13px;height:13px;margin:-6.5px;border-width:2px}
+/* Bilan de la partie */
+#accuracy{margin-top:14px;padding:6px 18px 8px;border:1px solid var(--line)}
+#accuracy td,#accuracy th{padding:9px 4px}#accuracy td{width:31%}
+#accuracy .box{display:block;padding:9px 6px;border-radius:14px;font-size:22px;line-height:1.15;font-weight:800;background:var(--fill)}
+#accuracy .w{background:#fff;color:#10156a;box-shadow:inset 0 0 0 2px #adbbdd}#accuracy .b{background:#1d1833;color:#fff;box-shadow:inset 0 0 0 2px #ffffff2e}
+[data-colors=marine] #accuracy .b{background:#10156a}
+#accuracy .elo{font-size:28px;background:var(--accent);color:var(--onaccent)}
+#accuracy small{display:block;margin-top:4px;font-size:13px;font-weight:500;color:var(--soft)}
+#accuracy .phase{display:inline-flex;align-items:center;gap:8px}#accuracy .badge{width:28px;height:28px;font-size:17px}
+#accuracy .phase{white-space:nowrap}
+@media(max-width:480px){#accuracy{padding-inline:12px}#accuracy .phase{gap:5px;font-size:14px}#accuracy .badge{width:22px;height:22px;font-size:14px}#accuracy .box{font-size:19px}#accuracy .elo{font-size:24px}#accuracy tbody th{font-size:15px}}
+
+/* ---------- Compte, en haut à droite ---------- */
+#chip{position:absolute;top:16px;right:20px;z-index:15;display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 18px 4px 5px;border:0;border-radius:26px;text-align:left;background:var(--fill);color:var(--ink)}
+#chip.out{padding-inline:20px}
+body:has(#home:not([hidden])) #chip{background:linear-gradient(170deg,#ffffff38,#ffffff12),rgba(var(--tint),.35);color:#fff;box-shadow:var(--rim),0 6px 20px #0003}
+#chip:hover{scale:1.03}#chip b,#chip small{display:block;line-height:1.2;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#chip small{font-size:13px;font-weight:500;opacity:.85}
+.face{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;font-style:normal;font-weight:800;background:#adbbdd;color:#10156a}
+.face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#usermenu{position:absolute;inset:72px 20px auto auto;width:280px;margin:0;padding:16px;border:0;border-radius:26px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006,0 0 0 1px var(--line)}
+#usermenu button,#usermenu a{display:block;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:16px;background:none;color:inherit;font-weight:600;text-align:left;text-decoration:none;line-height:24px}
+#usermenu button:hover,#usermenu a:hover{background:var(--fill)}
+#userinfo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin-bottom:10px}#userinfo .face{width:54px;height:54px;font-size:22px}
+#userinfo b,#userinfo small{display:block;overflow:hidden;text-overflow:ellipsis}#userinfo small{color:var(--soft)}
+#userinfo dl{grid-column:1/-1;display:flex;gap:6px;margin:0}#userinfo dl div{flex:1;padding:8px 4px;border-radius:14px;background:var(--fill);text-align:center}#userinfo dt{font-size:13px;color:var(--soft)}#userinfo dd{margin:0;font-weight:800}
+body:not(.still) #usermenu:popover-open{animation:bloom .5s var(--soft-spring);transform-origin:90% 0}
+@media(min-width:900px){body:has(#chip:not([hidden])) :is(#panel,#mpanel){padding-top:80px}body:has(#chip:not([hidden])) #mpanel{padding-top:28px}#mpanel h1{min-height:48px}}
+@media(max-width:899px){body:has(#home[hidden]) #chip{display:none}}
+@media(max-width:1000px){body:has(#chip:not([hidden])) #homein{padding-top:84px}}
 @media(prefers-reduced-transparency:reduce){#side,#side.open,#tabs,#find,#results{background:rgb(var(--tint));backdrop-filter:none}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

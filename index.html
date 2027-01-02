@@ -25,6 +25,13 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="liquid" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
   <feTurbulence type="fractalNoise" baseFrequency=".011 .007" numOctaves="1" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="3" result="m"/>
   <feDisplacementMap in="SourceGraphic" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<button id="chip" popovertarget="usermenu" hidden></button>
+<div id="usermenu" popover aria-label="Votre compte chess.com">
+  <div id="userinfo"></div>
+  <button id="usergames">Mes parties chess.com</button>
+  <a id="userlink" target="_blank" rel="noopener noreferrer">Voir mon profil chess.com</a>
+  <button id="userout">Me déconnecter</button>
+</div>
 <section id="home" hidden aria-label="Accueil">
   <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b></div>
@@ -114,8 +121,6 @@
       <h2>Classement des coups</h2>
       <p class="hint">Touchez un nombre pour passer d’un coup à l’autre.</p>
       <table id="classes"></table>
-      <h2>Précision par phase</h2>
-      <table id="phases"></table>
     </div>
 
     <footer>Moteur : Stockfish 19 (version allégée). Le classement suit les seuils de points attendus publiés par chess.com. Sa formule de précision n’est pas publique : celle utilisée ici est celle de Lichess, les pourcentages peuvent donc différer. Application indépendante, sans lien avec chess.com. Licence GPLv3.</footer>

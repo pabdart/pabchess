@@ -166,8 +166,10 @@ const choicesHtml = m => `<ul class="choices" aria-label="Meilleurs coups">${m.c
 
 function eloHtml(index, color) {
   const e = index === null ? null : estimateElo([index], ratingOf(S.game.headers, color));
-  return e ? `<span class="elo">Niveau joué <strong>≈ ${e.elo}</strong><br>entre ${e.low} et ${e.high}</span>` : '';
+  return e ? `<b class="box elo">${e.elo}</b><small>entre ${e.low} et ${e.high}</small>` : '<b class="box">–</b>';
 }
+// Icône d'une phase de jeu, d'après sa précision.
+const phaseIcon = v => { const k = v >= 95 ? 'best' : v >= 87 ? 'excellent' : v >= 77 ? 'good' : v >= 65 ? 'inaccuracy' : v >= 50 ? 'mistake' : 'blunder'; return badge(k, CLASSES[k].mark); };
 
 // Niveau du joueur lié, sur ses 50 dernières parties analysées.
 function saveLevel() {
@@ -226,7 +228,12 @@ function renderReport() {
     + moves.map((m, i) => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls)
       ? `<i class="dot" style="--c:var(--${m.cls});left:${(i + 1) / n * 100}%;top:${Math.min(94, Math.max(6, 100 - m.winWhiteAfter * 100))}%"></i>` : '').join('');
   const pct = v => v === null ? '–' : v.toFixed(1).replace('.', ',') + ' %';
-  $('accuracy').innerHTML = [['w', w], ['b', b]].map(([c, s]) => `<div class="${c}"><span>${esc(nameOf(c))}, précision</span><b>${pct(s.accuracy)}</b>${eloHtml(s.index, c)}</div>`).join('');
+  const head = `<thead><tr><th></th><th>${esc(nameOf('w'))}</th><th>${esc(nameOf('b'))}</th></tr></thead>`;
+  const line = (name, f) => `<tr><th>${name}</th><td>${f(w, 'w')}</td><td>${f(b, 'b')}</td></tr>`;
+  $('accuracy').innerHTML = `<table>${head}<tbody>`
+    + line('Précision', (x, c) => `<b class="box ${c}">${pct(x.accuracy)}</b>`) + line('Niveau Elo joué', (x, c) => eloHtml(x.index, c))
+    + [['open', 'Ouverture'], ['mid', 'Milieu de partie'], ['end', 'Finale']].map(([k, t]) => line(t, x => x.phases[k] === null ? '–' : `<span class="phase">${phaseIcon(x.phases[k])}${pct(x.phases[k])}</span>`)).join('')
+    + '</tbody></table>';
   $('elonote').textContent = w.index === null && b.index === null ? 'Partie trop courte pour estimer un niveau Elo.'
     : ratingOf(S.game.headers, 'w') || ratingOf(S.game.headers, 'b') ? 'Niveau estimé d’après les coups, en partant du classement de chaque joueur. Sur une seule partie, c’est un ordre de grandeur.'
     : 'Niveau estimé sur l’échelle Lichess, d’après les coups seuls. Sur une seule partie, c’est un ordre de grandeur.';
@@ -240,12 +247,9 @@ function renderReport() {
   });
   $('moves').innerHTML = rows.map(r => r + '</li>').join('');
 
-  const head = `<thead><tr><th></th><th>${esc(nameOf('w'))}</th><th>${esc(nameOf('b'))}</th></tr></thead>`;
   const cell = (c, k, v) => v ? `<td><button data-c="${c}" data-k="${k}" aria-label="${v} : ${CLASSES[k].label}, ${esc(nameOf(c))}">${v}</button></td>` : '<td class="zero">0</td>';
   $('classes').innerHTML = head + '<tbody>' + Object.entries(CLASSES).map(([k, c]) =>
     `<tr style="--c:var(--${k})"><th>${badge(k, c.mark)}${c.label}</th>${cell('w', k, w.counts[k])}${cell('b', k, b.counts[k])}</tr>`).join('') + '</tbody>';
-  $('phases').innerHTML = head + '<tbody>' + [['open', 'Ouverture'], ['mid', 'Milieu de partie'], ['end', 'Finale']].map(([k, t]) =>
-    `<tr><th>${t}</th><td>${pct(w.phases[k])}</td><td>${pct(b.phases[k])}</td></tr>`).join('') + '</tbody>';
   $('graph').classList.add('fresh');
   $('report').hidden = false;
   $('keep').hidden = false; renderKeep();
@@ -551,7 +555,7 @@ async function fetchGames(first) {
     if (first) {
       const p = await profile(user);
       if (user !== currentUser) return;
-      store.set('user', p.name); showAccount(p);
+      store.set('user', p.name); store.set('profile', p); showAccount(p); renderChip();
       if (wanted) { openWanted(); }
     }
     const r = await recentGames(user, older);
@@ -588,12 +592,12 @@ function showAccount(p) {
 }
 // Compte déjà lié : recharge le profil et les dernières parties.
 function link(user) { currentUser = user; $('user').value = user; loadGames(true); }
-$('account').onclick = e => {
-  if (e.target.id !== 'unlink') return;
-  store.set('user', ''); loadedAt = 0; currentUser = ''; found = [];
+$('account').onclick = e => { if (e.target.id === 'unlink') unlink(); };
+function unlink() {
+  store.set('user', ''); store.set('profile', null); loadedAt = 0; currentUser = ''; found = [];
   $('user').value = $('games').innerHTML = $('sitemsg').textContent = ''; $('more').hidden = $('batch').hidden = true;
-  showAccount(null);
-};
+  showAccount(null); renderChip();
+}
 // Analyse rapide des dernières parties, l'une après l'autre. S'arrête si on annule ou change de partie.
 $('batch').onclick = async () => {
   if (fairPlay()) return;
@@ -957,6 +961,29 @@ $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay
 $('homesolo').onclick = () => play.startSolo();
 $('homefriend').onclick = () => { $('tofriend').onclick(); showPlay(); };
 
+// Compte lié, en haut à droite : photo, pseudo et classement principal.
+function renderChip() {
+  const user = store.get('user', ''), p = store.get('profile', null), mine = p?.name?.toLowerCase() === user.toLowerCase() ? p : null;
+  $('chip').hidden = online;
+  const face = `<i class="face">${esc(user[0] ?? '').toUpperCase()}${mine?.avatar ? `<img src="${esc(mine.avatar)}" alt="">` : ''}</i>`;
+  const best = ['rapid', 'blitz', 'bullet', 'daily'].map(k => mine?.ratings?.find(r => r[0] === k)).find(Boolean);
+  $('chip').innerHTML = user ? `${face}<span><b>${esc(user)}</b>${best ? `<small>${PACE[best[0]]} ${esc(best[1])}</small>` : ''}</span>` : 'Se connecter';
+  $('chip').classList.toggle('out', !user);
+  $('chip').setAttribute('aria-label', user ? `Compte chess.com de ${user}` : 'Se connecter à chess.com');
+  $('userinfo').innerHTML = `${face}<div><b>${esc(user)}</b><small>Compte chess.com lié</small></div>` + (mine?.ratings?.length ? `<dl>${mine.ratings.map(([k, r]) => `<div><dt>${PACE[k] || esc(k)}</dt><dd>${esc(r)}</dd></div>`).join('')}</dl>` : '');
+  $('userlink').href = 'https://www.chess.com/member/' + encodeURIComponent(user);
+  // Photo indisponible : l'initiale reste visible.
+  for (const img of document.querySelectorAll('.face img')) img.onerror = () => img.remove();
+}
+$('chip').onclick = e => {
+  if (store.get('user', '')) return;
+  e.preventDefault();
+  if (page !== 'home') showHome();
+  scrollTo(0, 0); $('homeuser').focus();
+};
+$('usergames').onclick = () => { $('usermenu').hidePopover(); pick('site'); };
+$('userout').onclick = () => { $('usermenu').hidePopover(); unlink(); if (page === 'home') showHome(); };
+
 function setPage(p) {
   page = p;
   $('home').hidden = p !== 'home'; document.querySelector('main').hidden = p !== 'review'; $('match').hidden = p !== 'play';
@@ -1017,7 +1044,7 @@ play = setupPlay({
   analyse: pgn => launch({ pgn, evals: store.get('games', []).find(g => g.pgn === pgn)?.evals }, err => showError(pgnError(err))),
   changed: () => $('tabs').querySelector('[data-act=play]').classList.toggle('dot', Boolean(play?.myTurn()) && page !== 'play'),
 });
-renderSide();
+renderSide(); renderChip();
 if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
