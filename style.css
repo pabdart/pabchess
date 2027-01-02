@@ -380,21 +380,21 @@ html[data-colors=marine]{--bg:light-dark(#dae2f3,#0a0d3a);--ink:light-dark(#1015
 [data-colors=marine] :is(#tabs,#find) :focus-visible,[data-colors=marine] #side :focus-visible{outline-color:#fff}
 
 /* ---------- Noir et orange ---------- */
-html[data-colors=orange]{color-scheme:dark;--bg:#111;--ink:#fff;--soft:#b5b5b5;--line:#3a3a3a;--fill:#1f1f1f;--stage:#000;--accent:#ffa31a;--onaccent:#000}
-[data-colors=orange] body{--tint:38,38,38;--hot:#ffa31a;--onhot:#000}
+html[data-colors=orange]{color-scheme:dark;--bg:#111;--ink:#fff;--soft:#b5b5b5;--line:#3a3a3a;--fill:#1f1f1f;--stage:#000;--accent:#ff1f93;--onaccent:#000}
+[data-colors=orange] body{--tint:38,38,38;--hot:#ff1f93;--onhot:#000}
 [data-colors=orange] #home{background:#000}
-[data-colors=orange] .aura i:nth-child(1){background:radial-gradient(closest-side,#ffa31a4d,#ffa31a00)}
-[data-colors=orange] .aura i:nth-child(2){background:radial-gradient(closest-side,#b8560059,#b8560000)}
+[data-colors=orange] .aura i:nth-child(1){background:radial-gradient(closest-side,#ff1f934d,#ff1f9300)}
+[data-colors=orange] .aura i:nth-child(2){background:radial-gradient(closest-side,#a3005c59,#a3005c00)}
 [data-colors=orange] .aura i:nth-child(3){background:radial-gradient(closest-side,#4a4a4a80,#4a4a4a00)}
-[data-colors=orange] #logo span+span{width:max-content;margin:.04em 0 0 -.03em;padding:.03em .1em .1em;border-radius:.13em;background:#ffa31a;color:#000}
-[data-colors=orange] :is(#stage,:is(#mstage,#tstage)){background:radial-gradient(60vmax 50vmax at 0 8%,#ffa31a30,#ffa31a00),radial-gradient(60vmax 60vmax at 10% 100%,#b8560038,#b8560000),#000}
-[data-colors=orange] #home .gold,[data-colors=orange] #home .gold:hover,[data-colors=orange] #voicebox [aria-pressed=true],[data-colors=orange] #voicebox .on{background:radial-gradient(90px at var(--mx,50%) var(--my,0%),#ffe0ad,#ffe0ad00),#ffa31a;color:#000}
-[data-colors=orange] #keep.on{background:#ffa31a;border-color:#ffa31a;color:#000}
-[data-colors=orange] #graph{background:#2b2b2b}[data-colors=orange] #graph .cur{background:#ffa31a}
-[data-colors=orange] #bubble .primary{background:#ffa31a;color:#000}
-[data-colors=orange] #spot{box-shadow:0 0 0 4px #ffa31a,0 0 0 200vmax #000000b8}
-[data-colors=orange] [data-board=marine]{--light:#fff3e0;--dark:#ffb548;box-shadow:0 0 0 4px #000,0 0 0 9px #ffa31a}
-[data-colors=orange] [data-board=marine] .sq small{color:#8a5200}[data-colors=orange] [data-board=marine] .sq.d small{color:#5c3600}
+[data-colors=orange] #logo span+span{width:max-content;margin:.04em 0 0 -.03em;padding:.03em .1em .1em;border-radius:.13em;background:#ff1f93;color:#000}
+[data-colors=orange] :is(#stage,:is(#mstage,#tstage)){background:radial-gradient(60vmax 50vmax at 0 8%,#ff1f9330,#ff1f9300),radial-gradient(60vmax 60vmax at 10% 100%,#a3005c38,#a3005c00),#000}
+[data-colors=orange] #home .gold,[data-colors=orange] #home .gold:hover,[data-colors=orange] #voicebox [aria-pressed=true],[data-colors=orange] #voicebox .on{background:radial-gradient(90px at var(--mx,50%) var(--my,0%),#ffd1e8,#ffd1e800),#ff1f93;color:#000}
+[data-colors=orange] #keep.on{background:#ff1f93;border-color:#ff1f93;color:#000}
+[data-colors=orange] #graph{background:#2b2b2b}[data-colors=orange] #graph .cur{background:#ff1f93}
+[data-colors=orange] #bubble .primary{background:#ff1f93;color:#000}
+[data-colors=orange] #spot{box-shadow:0 0 0 4px #ff1f93,0 0 0 200vmax #000000b8}
+[data-colors=orange] [data-board=marine]{--light:#ffdcee;--dark:#ff4fa9;box-shadow:0 0 0 4px #000,0 0 0 9px #ff1f93,0 0 46px 10px #ff1f93a6}
+[data-colors=orange] [data-board=marine] .sq small{color:#8a0f50}[data-colors=orange] [data-board=marine] .sq.d small{color:#4d0029}
 [data-colors=orange] [data-board=marine] .pc{filter:grayscale(1) brightness(.62) contrast(1.5)}
 [data-colors=orange] [data-board=marine] .pc[class*=" w"]{filter:grayscale(1) contrast(1.6)}
 body:has(#home[hidden]) :is(#tabs,#find){background:linear-gradient(170deg,#ffffff2e,#ffffff08 45%,#ffffff1a),rgba(var(--tint),.84)}
@@ -579,5 +579,10 @@ body:has(#train:not([hidden]) #tmap:not([hidden])) #chip{background:#3a45b8;colo
 #colors label{display:flex;align-items:center;gap:12px;clear:both;min-height:44px;padding:0 12px;margin:0;border-radius:16px;font-weight:600;cursor:pointer}#colors label:hover,#colors label:has(:checked){background:var(--fill)}
 #colors input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--accent)}
 #colors .pink{color:light-dark(#c4006a,#ff6ab8);font-weight:800}#colors .pink input{accent-color:#ff3d9a}
+[data-colors=orange] #mapworlds{box-shadow:none}
+[data-colors=orange] #tmap{background:radial-gradient(70vmax 60vmax at 0 0,#ff1f9340,#ff1f9300) fixed,#000}
+html[data-colors=orange] body:has(#train:not([hidden]) #tmap:not([hidden])) #chip{background:#ff1f93;color:#000}
+[data-colors=orange] .world h2,[data-colors=orange] .node:not(:disabled) span{color:#000}
+html[data-colors=orange] #tabs button{color:#fff}
 @media(prefers-reduced-transparency:reduce){#side,#side.open,#tabs,#find,#results{background:rgb(var(--tint));backdrop-filter:none}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
