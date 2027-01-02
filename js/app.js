@@ -1087,8 +1087,10 @@ function renderMe() {
   $('mecard').hidden = !rows.length;
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const on = play?.active();
-  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Contre l’ordinateur, des joueurs du monde entier, un ami, ou seul en déplaçant les deux camps.';
-  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
+  const [name, about] = $('homebot').querySelectorAll('b,small');
+  name.textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur';
+  about.textContent = on ? (play.myTurn() ? 'C’est à vous de jouer' : 'Votre partie est en cours') : 'Cinq niveaux, sept modes de jeu';
+  $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
 $('homesolo').onclick = () => play.startSolo();
@@ -1113,7 +1115,7 @@ $('chip').onclick = e => {
   if (store.get('user', '')) return;
   e.preventDefault();
   if (page !== 'home') showHome();
-  scrollTo(0, 0); $('homeuser').focus();
+  $('homeuser').scrollIntoView({ block: 'center' }); $('homeuser').focus();
 };
 $('usergames').onclick = () => { $('usermenu').hidePopover(); pick('site'); };
 $('userout').onclick = () => { $('usermenu').hidePopover(); unlink(); if (page === 'home') showHome(); };
@@ -1128,8 +1130,7 @@ function showHome() {
   const user = store.get('user', ''), list = store.get('games', []);
   $('homeform').hidden = online || Boolean(user);
   $('homegames').hidden = online || !user;
-  $('homelead').textContent = user ? `Bonjour ${user}. Quelle partie analysons-nous ?` : 'Analysez vos parties, comprenez vos erreurs.';
-  $('homepgn').classList.toggle('gold', online);
+  $('homelead').textContent = user ? `Bonjour ${user}. À vous de jouer !` : 'À vous de jouer !';
   $('homeresume').hidden = Boolean(list.length);
   const mine = user && currentUser.toLowerCase() === user.toLowerCase() ? found.slice(0, 5) : [];
   const done = new Set(list.map(g => g.pgn));

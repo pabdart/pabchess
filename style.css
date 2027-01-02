@@ -440,8 +440,13 @@ body:not(.still) #mcard:is(.win,.loss,.draw){animation:bloom .7s var(--soft-spri
 #logo{font-size:clamp(66px,14.5vw,186px);line-height:.95;white-space:nowrap}
 #logo span{display:inline-block}
 #homelead{margin:10px 0 24px;text-wrap:balance}
-#homeform{max-width:470px;margin:0 auto}#homeform label{display:block;margin-bottom:8px}
-#homeacts{justify-content:center;flex-wrap:wrap}
+#homeform{margin-top:14px}#homeform label{display:block;margin-bottom:8px}#homeform input{min-width:0;flex:1}
+#playcard{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:620px;margin:0 auto;box-shadow:none!important}
+#home #playcard button{min-height:104px;padding:12px 10px;border-radius:26px;display:grid;justify-items:center;align-content:center;gap:4px;text-align:center}
+#home #playcard #homebot{grid-column:1/-1;min-height:112px;display:flex;justify-content:center;align-items:center;gap:18px;text-align:left}
+#playcard .pc{position:static;inset:auto;flex:none;width:44px;height:44px;background-size:contain;background-repeat:no-repeat;background-position:center}#homebot .pc{width:76px;height:76px}
+#playcard b{display:block;font-size:18px;line-height:1.2}#playcard small{font-size:14px;font-weight:500}#homebot b{font-size:clamp(22px,3.4vw,30px)}#homebot small{font-size:16px}
+#playcard button:hover .pc{animation:hop .8s var(--soft-spring)}body.still #playcard .pc{animation:none}
 #bento{position:relative;z-index:1;width:min(1120px,100%);padding:0 20px;display:grid;gap:16px;align-items:start}
 #bento article{padding:20px 22px;border-radius:30px;background:linear-gradient(165deg,#ffffff24,#ffffff0d 50%,#ffffff17);box-shadow:var(--rim),0 12px 40px #0000002b}
 #bento h2{margin:0 0 8px;font-size:21px}
@@ -732,5 +737,6 @@ body.still #brand{transition:none}
 @keyframes rays{to{rotate:360deg}}@keyframes cloud{to{translate:6% 0}}@keyframes drop{from{opacity:1}to{translate:0 130px;opacity:0}}
 @keyframes brokenl{to{transform:rotate(-16deg) translateX(-14%)}}@keyframes brokenr{to{transform:rotate(16deg) translateX(14%)}}
 
+@media(min-width:1001px){[data-colors=orange] #floats .flute{left:max(12%,120px);top:450px}[data-colors=orange] #floats .rose{right:12%;top:440px}#floats i:nth-of-type(3){left:21%;top:250px}#floats i:nth-of-type(4){right:21%;top:255px}}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

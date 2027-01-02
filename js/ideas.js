@@ -110,7 +110,7 @@ export function tactic(fen, pv) {
   if (!pv?.length) return null;
   const { moves, gain } = follow(fen, pv);
   for (let i = 0; i < Math.min(moves.length, 5); i += 2) {
-    const t = motif(moves[i], moves[i + 2], gain);
+    const was = moves[i - 1], t = was?.captured && was.to === moves[i].to ? null : motif(moves[i], moves[i + 2], gain);
     if (t) return 'mat menaces'.includes(t.key) && i ? null : { ...t, later: i / 2, gain };
     if (gain < 1) break;
   }

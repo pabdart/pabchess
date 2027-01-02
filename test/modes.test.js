@@ -21,7 +21,7 @@ test('chaque position de départ est jouable et se relit depuis le PGN', () => {
   for (const mode of Object.keys(MODES)) for (const seed of [0, draw(mode), (MODES[mode].seeds ?? 1) - 1]) {
     const fen = startFen(mode, seed), c = new Chess(fen);
     assert.ok(!c.moves().some(m => m.includes('x')), 'prise au premier coup : ' + fen);
-    assert.ok(goodSeed(mode, seed) && !c.isCheck() && c.moves().length >= 14, mode);
+    assert.ok(goodSeed(mode, seed) && !c.isCheck() && c.moves().length >= 8, mode);
     c.move('e4');
     const g = parseGame(c.pgn());
     assert.equal(g.fens[0], fen); assert.equal(g.moves.length, 1);

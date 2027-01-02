@@ -37,32 +37,37 @@
   <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b><i class="mask"></i><i class="mask"></i><i class="heart"></i><i class="heart"></i><i class="heart"></i><i class="flute"></i><i class="rose"></i></div>
   <div id="homein">
     <h1 id="logo"><span>Pab</span><span>Chess</span></h1>
-    <p id="homelead">Analysez vos parties, comprenez vos erreurs.</p>
-    <form id="homeform">
-      <label for="homeuser">Votre pseudo chess.com</label>
-      <div class="row"><input id="homeuser" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="gold">Connecter</button></div>
-    </form>
-    <div class="row" id="homeacts">
-      <button id="homelast" class="gold" hidden>Analyser ma dernière partie</button>
-      <button id="homegames" hidden>Toutes mes parties</button>
-      <button id="homepgn">Coller un PGN</button>
-      <button id="homeresume">Voir un exemple</button>
+    <p id="homelead">À vous de jouer.</p>
+    <div id="playcard" data-board="marine">
+      <button id="homebot" class="gold"><i class="pc wk" aria-hidden="true"></i><span><b>Contre l’ordinateur</b><small>Cinq niveaux, sept modes de jeu</small></span></button>
+      <button id="homeworld"><i class="pc wq" aria-hidden="true"></i><span><b>En ligne</b><small>Le monde entier</small></span></button>
+      <button id="homefriend"><i class="pc wn" aria-hidden="true"></i><span><b>Un ami</b><small>Avec un lien</small></span></button>
+      <button id="homesolo"><i class="pc wp" aria-hidden="true"></i><span><b>Seul</b><small>Les deux camps</small></span></button>
     </div>
-    <p id="homemsg" role="status"></p>
   </div>
   <div id="bento">
     <article id="quizcard" hidden>
       <div id="quiz"></div>
       <div id="quizside">
-        <h2>Le coup à trouver</h2>
+        <h2>S’entraîner</h2>
         <p id="quiztext" aria-live="polite"></p>
         <p id="quizfrom"></p>
         <div class="row"><button id="quizshow">Voir la réponse</button><button id="quiznext">Un autre</button><button id="quizgame">Ouvrir la partie</button><button id="quizmore">Plus d’exercices</button></div>
       </div>
     </article>
-    <article id="playcard">
-      <h2>Jouer</h2><p id="playtext"></p>
-      <div class="row"><button id="homebot" class="gold">Contre l’ordinateur</button><button id="homeworld">Jouer en ligne</button><button id="homefriend">Défier un ami</button><button id="homesolo">Jouer seul</button></div>
+    <article id="reviewcard">
+      <h2>Analyser une partie</h2><p id="reviewtext">Comprenez vos erreurs, coup par coup.</p>
+      <form id="homeform">
+        <label for="homeuser">Votre pseudo chess.com</label>
+        <div class="row"><input id="homeuser" autocomplete="off" autocapitalize="none" spellcheck="false" required><button>Connecter</button></div>
+      </form>
+      <div class="row" id="homeacts">
+        <button id="homelast" hidden>Ma dernière partie</button>
+        <button id="homegames" hidden>Toutes mes parties</button>
+        <button id="homepgn">Coller un PGN</button>
+        <button id="homeresume">Voir un exemple</button>
+      </div>
+      <p id="homemsg" role="status"></p>
     </article>
     <article id="mecard" hidden><h2>Vous</h2><dl id="me"></dl></article>
     <article id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></article>
