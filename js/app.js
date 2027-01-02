@@ -948,7 +948,7 @@ function renderQuiz(step = 0) {
 $('quiznext').onclick = () => renderQuiz(1);
 $('quizshow').onclick = () => { const { m } = Q.list[Q.i]; solve(m.best.uci, `Le meilleur coup était ${sanFr(new Chess(m.before).move(m.best.uci).san)}.`, ''); };
 $('quizgame').onclick = () => openMistake(Q.list[Q.i]);
-$('quizmore').onclick = () => showTrain('level');
+$('quizmore').onclick = () => showTrain('path');
 function openMistake({ g, i }) {
   if (fairPlay()) return;
   hideHome(); open({ pgn: g.pgn, evals: g.evals }, { ply: i + 1, save: false }).catch(err => showError(err.message));
@@ -959,6 +959,7 @@ function renderMe() {
   if (store.get('user', '') && found.length && currentUser.toLowerCase() === store.get('user', '').toLowerCase())
     rows.push(['Vos 5 dernières parties', `<span class="form">${found.slice(0, 5).reverse().map(g => `<i class="${g.outcome}" title="${OUTCOME[g.outcome]}">${{ win: 'G', loss: 'P', draw: 'N' }[g.outcome]}</i>`).join('')}</span>`]);
   const t = train?.summary();
+  if (t) rows.push(['Parcours', `Niveau ${t.level}<small>rang ${t.tier}</small>`]);
   if (t) rows.push(['Score aux exercices', `${t.score}<small>${t.days} jour${t.days > 1 ? 's' : ''} de suite</small>`]);
   if (place >= 0) rows.push(['Classement entre amis', `${place + 1}<sup>${place ? 'e' : 'er'}</sup> sur ${rank.length}<small>${Math.round(rank[place].elo)} points</small>`]);
   $('mecard').hidden = !rows.length;

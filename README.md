@@ -55,3 +55,5 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 ## Exercices
 
 `js/train.js` (page) et `js/puzzles.js` (choix et score) ; `data/puzzles.json` contient 2 531 problèmes de la [base Lichess](https://database.lichess.org/#puzzles) (CC0), de 400 à 2600, répartis par thème et par niveau. Pour refaire la sélection : `node scripts/build-puzzles.mjs lichess_db_puzzle.csv`. « Mes fautes » reprend les erreurs des dernières parties analysées.
+
+« Parcours » : 60 niveaux en six rangs (Bois à Cristal), trois problèmes et trois cœurs par niveau, une étoile par cœur restant. Réussir l'épreuve d'un rang ouvre le suivant.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Chess } from '../vendor/chess.js';
-import { THEMES, newScore, parsePuzzles, pickPuzzle, streak } from '../js/puzzles.js';
+import { LEVELS, THEMES, currentLevel, isOpen, levelInfo, newScore, parsePuzzles, pickPuzzle, starsFor, streak } from '../js/puzzles.js';
 
 const all = parsePuzzles(JSON.parse(await readFile(new URL('../data/puzzles.json', import.meta.url))));
 
@@ -37,4 +37,18 @@ test('série de jours', () => {
   assert.equal(streak(['2026-12-30', '2026-12-31', '2027-01-01'], '2027-01-01'), 3);
   assert.equal(streak(['2026-12-30', '2026-12-31'], '2027-01-01'), 2);
   assert.equal(streak(['2026-12-29'], '2027-01-01'), 0);
+});
+test('parcours : difficulté, ouverture des niveaux et étoiles', () => {
+  const t = [...Array(LEVELS)].map((_, i) => levelInfo(i + 1));
+  for (let k = 1; k < 6; k++) assert.ok(t[k * 10].target > t[k * 10 - 10].target);
+  for (const l of t) {
+    assert.ok(!l.theme || THEMES[l.theme]);
+    const p = pickPuzzle(all, { target: l.target, theme: l.theme });
+    assert.ok(Math.abs(p.rating - l.target) <= 150, `${l.n} ${l.theme} ${p.rating}`);
+  }
+  assert.ok(isOpen({}, 1) && isOpen({}, 10) && !isOpen({}, 2) && !isOpen({}, 11) && !isOpen({}, 20));
+  assert.ok(isOpen({ 1: 2 }, 2) && isOpen({ 10: 1 }, 11) && isOpen({ 10: 1 }, 20) && !isOpen({ 10: 1 }, 12));
+  assert.ok(!isOpen({ 60: 3 }, 61));
+  assert.equal(currentLevel({}), 1); assert.equal(currentLevel({ 1: 3, 10: 1 }), 11); assert.equal(currentLevel({ 60: 1 }), 60);
+  assert.deepEqual([3, 2, 1, 0].map(starsFor), [3, 2, 1, 0]);
 });
