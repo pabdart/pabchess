@@ -1,6 +1,7 @@
 // Échiquier : affichage, flèche, pastille, coups au clic ou au glisser.
 // Double-clic sur une pièce : flèches vers ses cases. Clic droit glissé : flèche libre ; clic droit : case entourée.
 import { Chess } from '../vendor/chess.js';
+import { premoves } from './premove.js';
 
 // Signes dessinés, plus nets que les caractères ; les autres coups gardent « !! », « ! », « ? »…
 const SIGNS = {
@@ -24,10 +25,13 @@ export class Board {
     el.addEventListener('contextmenu', e => e.preventDefault());
   }
 
-  // view : { fen, from, to, cls, mark, arrows: [{ uci, color }], live, animate }
+  // view : { fen, from, to, cls, mark, arrows: [{ uci, color }], live, animate, keep, pre }
+  // keep : garder la pièce en main si la position change. pre : { color, list, cancel } pour prévoir des coups.
   show(view) {
     const before = this.view?.fen, fresh = before !== view.fen;
-    this.view = view; this.sel = this.held = null;
+    const sel = this.sel, held = this.held, was = sel && this.game.get(sel), now = sel && view.keep && view.live && new Chess(view.fen).get(sel);
+    const same = now && was && now.type === was.type && now.color === was.color && now.color === (view.pre?.color ?? view.fen.split(' ')[1]);
+    this.view = view; this.sel = same ? sel : null; this.held = same ? held : null;
     if (fresh) { this.marks = []; this.draw = this.twice = this.tap = null; }
     this.render(fresh && view.animate);
     if (fresh && before && view.animate && !this.dropped) this.slide(before);
@@ -58,17 +62,18 @@ export class Board {
   }
 
   render(fresh = false) {
-    const { fen, from, to, cls, mark, live } = this.view;
+    const { fen, from, to, cls, mark, live, pre } = this.view, planned = pre?.list.join(' ') ?? '';
     const draw = this.draw && this.draw.to ? [this.draw.from + this.draw.to] : [];
     const arrows = [...this.view.arrows ?? [], ...[...this.marks, ...draw].map(uci => ({ uci, color: 'var(--mark,#f2a31b)' }))];
     const g = this.game = new Chess(fen);
-    const targets = new Map(this.sel ? g.moves({ square: this.sel, verbose: true }).map(m => [m.to, m]) : []);
+    const targets = new Map(this.sel ? this.options(this.sel).filter(m => !m.own).map(m => [m.to, m]) : []);
+    const danger = g.isCheck() && !planned ? g.turn() + 'k' : '';
     let html = '';
     for (let i = 0; i < 64; i++) {
       const n = this.flipped ? 63 - i : i, file = n % 8, rank = 7 - (n >> 3);
       const sq = 'abcdefgh'[file] + (rank + 1), p = g.get(sq), t = targets.get(sq);
       const c = ['sq', (file + rank) % 2 ? '' : 'd', sq === from || sq === to ? 'hl' : '', sq === this.sel ? 'sel' : '',
-        t ? 'to' : '', t?.captured ? 'cap' : '', cls && sq === to ? 'badged' : ''].join(' ');
+        t ? 'to' : '', t?.captured ? 'cap' : '', planned.includes(sq) ? 'pre' : '', p && p.color + p.type === danger ? 'check' : '', cls && sq === to ? 'badged' : ''].join(' ');
       html += `<div class="${c}" data-sq="${sq}"${cls ? ` style="--c:var(--${cls})"` : ''}>`
         + (i % 8 === 0 ? `<small class="r">${rank + 1}</small>` : '') + (i > 55 ? `<small class="f">${'abcdefgh'[file]}</small>` : '')
         + (p ? `<div class="pc ${p.color}${p.type}"></div>` : '') + (cls && sq === to ? badge(cls, mark) : '') + '</div>';
@@ -76,7 +81,10 @@ export class Board {
     this.el.innerHTML = html + (arrows.length ? `<svg viewBox="0 0 8 8">${arrows.map(a => this.arrow(a)).join('')}</svg>` : '');
     this.el.classList.toggle('fresh', Boolean(fresh));
     this.el.classList.toggle('live', Boolean(live));
+    if (this.held) this.carry();
   }
+
+  options(sq) { return this.view.pre ? premoves(this.game, sq) : this.game.moves({ square: sq, verbose: true }); }
 
   // Centre d'une case, en nombre de cases depuis le coin haut gauche affiché.
   at(s) {
@@ -125,15 +133,26 @@ export class Board {
     this.tap = this.twice ? null : { sq, at: e.timeStamp };
     if (this.marks.length) { this.marks = []; this.render(); }
     if (!this.view.live) return;
-    if (this.sel && this.sel !== sq && this.try(this.sel, sq)) return;
-    const mine = this.game.get(sq)?.color === this.game.turn();
+    const mine = this.game.get(sq)?.color === (this.view.pre?.color ?? this.game.turn());
+    // Pour prévoir une reprise sur une de mes pièces, il faut glisser : un clic choisit l'autre pièce.
+    if (this.sel && this.sel !== sq && !(this.view.pre && mine) && this.try(this.sel, sq)) return;
     this.again = this.sel === sq;
     this.sel = mine ? sq : null;
     this.render();
     if (!mine) return;
     e.preventDefault();
     this.el.setPointerCapture(e.pointerId);
-    this.held = { el: this.el.querySelector(`[data-sq=${sq}] .pc`), x: e.clientX, y: e.clientY };
+    this.held = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+  }
+  // Pose la pièce tenue sous le pointeur et entoure la case visée.
+  carry() {
+    const { dx, dy, over } = this.held, el = this.el.querySelector(`[data-sq=${this.sel}] .pc`);
+    if (!el || (!dx && !dy)) return;
+    Object.assign(el.parentElement.style, { overflow: 'visible', zIndex: 8 });
+    el.classList.add('drag');
+    el.style.transform = `translate(${dx}px,${dy}px) scale(1.12)`;
+    this.el.querySelector('.over')?.classList.remove('over');
+    if (over) this.el.querySelector(`[data-sq=${over}]`)?.classList.add('over');
   }
   drag(e) {
     if (this.draw) {
@@ -142,17 +161,16 @@ export class Board {
       return;
     }
     if (!this.held) return;
-    const { el, x, y } = this.held;
-    el.parentElement.style.overflow = 'visible';
-    el.parentElement.style.zIndex = 8;
-    el.classList.add('drag');
-    el.style.transform = `translate(${e.clientX - x}px,${e.clientY - y}px)`;
+    Object.assign(this.held, { dx: e.clientX - this.held.x, dy: e.clientY - this.held.y, over: this.squareAt(e) });
+    this.carry();
   }
   up(e) {
     const sq = this.squareAt(e);
     if (this.draw) {
       const { from } = this.draw, uci = from + sq;
       this.draw = null;
+      // Un clic droit annule les coups prévus, comme sur chess.com.
+      if (sq === from && this.view.pre?.list.length) return this.view.pre.cancel();
       // Refaire la même marque l'efface.
       if (sq) this.marks = this.marks.includes(uci) ? this.marks.filter(m => m !== uci) : [...this.marks, uci];
       return this.render();
@@ -174,7 +192,7 @@ export class Board {
   }
 
   try(from, to) {
-    const options = this.game.moves({ square: from, verbose: true }).filter(m => m.to === to);
+    const options = this.options(from).filter(m => m.to === to);
     if (!options.length) return false;
     this.held = this.sel = this.tap = this.twice = null;
     if (options.length === 1) { this.onMove(options[0].lan); return true; }

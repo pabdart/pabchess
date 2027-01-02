@@ -75,3 +75,5 @@ Le classement PabChess est la liste des membres de l'équipe Lichess `pabchess`,
 Pendant une partie, les boutons sous l'échiquier (ou les flèches du clavier) relisent les coups joués. Les drapeaux viennent du profil Lichess ou chess.com, ou du choix fait dans les réglages (`js/flags.js`) ; les pièces prises sont calculées dans `js/captures.js`.
 
 Les modes de jeu (positions de départ et règles de victoire) sont décrits dans `js/modes.js`. Ils servent contre l'ordinateur, entre amis et seul, mais pas avec Lichess.
+
+Pendant le tour de l'adversaire, on peut prévoir autant de coups que l'on veut (`js/premove.js`) ; un clic droit les annule. Les animations de fin de partie sont dans `js/party.js`.
