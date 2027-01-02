@@ -364,7 +364,7 @@ body{padding-bottom:0}#home{padding-bottom:90px}:is(#panel,#mpanel){padding-bott
 #items{height:auto;max-height:calc(100dvh - 24px)}
 
 /* ---------- Assorti à l'échiquier : bleu marine, bleu clair, blanc ---------- */
-html[data-colors=marine]{--bg:light-dark(#fff,#0a0d3a);--ink:light-dark(#10156a,#f4f6fb);--soft:light-dark(#4c558c,#b9c5e6);--line:light-dark(#cdd7ee,#2b3290);--fill:light-dark(#eaeff9,#171c66);--stage:#10156a;--accent:light-dark(#262c87,#adbbdd);--onaccent:light-dark(#fff,#10156a)}
+html[data-colors=marine]{--bg:light-dark(#dae2f3,#0a0d3a);--ink:light-dark(#10156a,#f4f6fb);--soft:light-dark(#3b447f,#b9c5e6);--line:light-dark(#a5b4da,#2b3290);--fill:light-dark(#c6d1eb,#171c66);--stage:#10156a;--accent:light-dark(#262c87,#adbbdd);--onaccent:light-dark(#fff,#10156a)}
 [data-colors=marine] body{--tint:22,28,120;--hot:#fff;--onhot:#10156a}
 [data-colors=marine] .aura i:nth-child(1){background:radial-gradient(closest-side,#3d49c0b0,#3d49c000)}
 [data-colors=marine] .aura i:nth-child(2){background:radial-gradient(closest-side,#adbbdd4d,#adbbdd00)}
@@ -480,7 +480,7 @@ body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
 #coach .badge{width:38px;height:38px;font-size:24px}
 #moves .badge{width:22px;height:22px;font-size:14px}
 #classes th .badge{width:30px;height:30px;font-size:19px}
-#classes td button{font-size:21px;color:color-mix(in oklab,var(--c) 74%,light-dark(#000,#fff))}
+#classes td button{font-size:21px;color:color-mix(in oklab,var(--c) 62%,light-dark(#000,#fff))}
 #graph .dot{width:13px;height:13px;margin:-6.5px;border-width:2px}
 /* Bilan de la partie */
 #accuracy{margin-top:14px;padding:6px 18px 8px;border:1px solid var(--line)}
@@ -511,5 +511,11 @@ body:not(.still) #usermenu:popover-open{animation:bloom .5s var(--soft-spring);t
 @media(min-width:900px){body:has(#chip:not([hidden])) :is(#panel,#mpanel){padding-top:80px}body:has(#chip:not([hidden])) #mpanel{padding-top:28px}#mpanel h1{min-height:48px}}
 @media(max-width:899px){body:has(#home[hidden]) #chip{display:none}}
 @media(max-width:1000px){body:has(#chip:not([hidden])) #homein{padding-top:84px}}
+/* Sans blanc : le bilan reprend le bleu clair de l'échiquier */
+[data-colors=marine] #accuracy{background:light-dark(#adbbdd,#171c66);border-color:transparent;--line:light-dark(#8fa1cd,#2b3290);--soft:light-dark(#262e6e,#b9c5e6)}
+[data-colors=marine] #accuracy .box:not(.elo,.b){background:#dae2f3;color:#10156a;box-shadow:none}
+[data-colors=marine] #graph svg path:first-child{fill:#c6d1eb}
+[data-colors=marine] #graph{border-color:transparent}
+[data-colors=marine] #evalbar i{background:#dae2f3}
 @media(prefers-reduced-transparency:reduce){#side,#side.open,#tabs,#find,#results{background:rgb(var(--tint));backdrop-filter:none}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
