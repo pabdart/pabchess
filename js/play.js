@@ -1,5 +1,6 @@
 // Jouer : contre l'ordinateur ou contre un ami, avec demandes de partie, statistiques et classement.
 import { Chess } from '../vendor/chess.js';
+import { inviteLink, readInvite } from './invite.js';
 import { Board } from './board.js';
 import { BOTS, botMove, stopBot } from './engine.js';
 import { Net, cleanCode, isCode, newCode, send, showCode } from './net.js';
@@ -16,7 +17,7 @@ const REASON = {
 };
 
 // ctx : { store, esc, online, still, showPage, analyse, changed }
-export function setupPlay({ store, esc, online, still, showPage, analyse, changed }) {
+export function setupPlay({ store, esc, online, still, showPage, analyse, changed, identify }) {
   let M = null;        // partie en cours ou tout juste terminée
   let ask = null;      // demande que j'ai envoyée : { conn, name, code, time, color, timer }
   let offer = null;    // demande reçue : { conn, name, pid, code, time, color, timer }
@@ -35,7 +36,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   const chessOf = moves => { const c = new Chess(); for (const m of moves) c.move(m); return c; };
   function begin(m) {
-    stopBot();
+    stopBot(); if (m.kind === 'friend') dropInvite();
     M = { moves: [], result: null, at: Date.now(), ...m };
     M.chess = chessOf(M.moves);
     if (M.conn) M.conn.match = M.id;
@@ -131,7 +132,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   /* ---------- Liaison avec l'adversaire ---------- */
 
   const net = new Net({
-    status(state, message) { $('netmsg').textContent = state === 'on' ? 'En ligne : vos amis peuvent vous défier.' : message; renderLobby(); if (state === 'on' && M?.lost) resume(); },
+    status(state, message) { $('netmsg').textContent = state === 'on' ? 'En ligne : vos amis peuvent vous défier.' : message; renderLobby(); if (state === 'on' && M?.lost) resume(); if (state === 'on') join(); else if (joining) sayInvite(message); },
     close(conn) {
       if (offer?.conn === conn) closeOffer();
       if (ask?.conn === conn) { const a = ask; endAsk(); note(`${a.name || 'Ce joueur'} n’est plus connecté.`); }
@@ -223,7 +224,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   /* ---------- Demandes de partie ---------- */
 
-  async function challenge(to, name, time, color) {
+  async function challenge(to, name, time, color, absent) {
     note('');
     if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
     if (!isCode(to)) return note('Ce code n’est pas valide : il contient 8 lettres ou chiffres.');
@@ -241,10 +242,68 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     } catch (err) {
       if (ask !== a) return;
       endAsk();
+      if (absent && err.absent) return absent();
+      if (absent) { joining = false; sayInvite(''); renderLobby(); }
       note(err.absent ? `${name || 'Ce joueur'} n’est pas connecté. Demandez-lui d’ouvrir PabChess, puis réessayez.` : err.message);
     }
   }
-  function endAsk() { clearTimeout(ask?.timer); ask = null; renderLobby(); }
+  /* ---------- Invitation par lien ---------- */
+
+  let invite = online ? null : readInvite(location.hash, TIMES), joining = false, again = null;
+  const sayInvite = t => { $('invmsg').textContent = t; };
+  function dropInvite() {
+    clearTimeout(again); invite = null; joining = false;
+    if (/[#&]ami=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  }
+  function showInvite() {
+    if (!invite) return;
+    if (invite.code === code) { dropInvite(); opponent = 'friend'; note('C’est votre propre lien : envoyez-le à un ami.'); return; }
+    opponent = 'friend';
+    $('invfrom').textContent = `${invite.name} vous invite à jouer`;
+    $('invinfo').textContent = `${TIMES[invite.time]}, ${{ w: 'vous aurez les Noirs', b: 'vous aurez les Blancs', r: 'couleurs au hasard' }[invite.color]}.`;
+    $('invname').value = myName() === 'Moi' ? '' : myName();
+    $('invlinkbox').hidden = Boolean(store.get('user', ''));
+  }
+  // Rejoindre : si celui qui invite n'est pas encore là, on réessaie tout seul.
+  function join() {
+    clearTimeout(again);
+    if (!invite || !joining || ask || active()) return;
+    if (net.state !== 'on') { sayInvite('Connexion…'); return; }
+    sayInvite(`Recherche de ${invite.name}…`);
+    challenge(invite.code, invite.name, invite.time, invite.color === 'r' ? 'r' : other(invite.color), () => {
+      if (!joining) return;
+      sayInvite(`${invite.name} n’a pas encore ouvert PabChess. Gardez cette page ouverte, nouvel essai dans un instant…`);
+      again = setTimeout(join, 5000);
+    });
+  }
+  $('invited').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('invname').value.trim();
+    if (!name || joining) return;
+    note('');
+    if (active()) return sayInvite('Terminez d’abord votre partie en cours.');
+    let shown = name;
+    if ($('invlink').checked && !$('invlinkbox').hidden) {
+      $('invgo').disabled = true; sayInvite('Recherche de votre compte chess.com…');
+      try { shown = await identify(name); } catch (err) { sayInvite(err.message); return; } finally { $('invgo').disabled = false; }
+    }
+    store.set('name', shown.slice(0, 25)); joining = true;
+    goOnline(); renderLobby(); join();
+  };
+  $('invno').onclick = () => { dropInvite(); if (ask) { if (ask.conn) send(ask.conn, { t: 'cancel' }); endAsk(); } render(); };
+  $('invite').onclick = async () => {
+    const url = inviteLink({ code, name: myName(), time: $('ltime').value, color: $('lcolor').value });
+    $('invurl').hidden = false; $('invurl').value = url;
+    let text = 'Lien copié';
+    try {
+      if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: 'PabChess', text: `${myName()} vous invite à jouer aux échecs`, url }); text = 'Lien envoyé'; }
+      else await navigator.clipboard.writeText(url);
+    } catch { $('invurl').select(); text = 'Copiez le lien ci-dessous'; }
+    $('invite').textContent = text;
+    setTimeout(() => { $('invite').textContent = 'Copier le lien d’invitation'; }, 2500);
+  };
+
+  function endAsk() { clearTimeout(ask?.timer); if (ask?.conn && joining) { joining = false; sayInvite(''); } ask = null; renderLobby(); }
   const title = document.title;
   function openOffer(o) {
     offer = o;
@@ -316,7 +375,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend'); $('tosolo').setAttribute('aria-pressed', opponent === 'solo'); $('solobox').hidden = opponent !== 'solo';
     $('aiform').hidden = opponent !== 'ai'; $('friendbox').hidden = opponent !== 'friend';
     const on = net.state !== 'off';
-    $('offline').hidden = !online; $('connect').hidden = online || on; $('connected').hidden = online || !on;
+    $('offline').hidden = !online; $('connect').hidden = online || on || Boolean(invite); $('connected').hidden = online || !on || Boolean(invite);
+    $('invited').hidden = !invite; $('invgo').hidden = $('invname').disabled = joining; $('invno').textContent = joining ? 'Annuler' : 'Non merci';
+    $('invitebox').hidden = Boolean(ask) || net.state !== 'on';
+    if (invite && ask?.conn) sayInvite(`Demande envoyée à ${invite.name}, en attente de sa réponse…`);
     $('friendform').hidden = Boolean(ask) || net.state !== 'on'; $('waiting').hidden = !ask;
     $('waittext').textContent = ask?.conn ? `Demande envoyée${ask.name ? ` à ${ask.name}` : ''}, en attente de sa réponse…` : 'Recherche du joueur…';
     $('friendlist').innerHTML = friends().map(f => `<li><span><b>${esc(f.name)}</b><small>${showCode(f.code)}</small></span><button type="button" data-code="${f.code}">Défier</button><button type="button" class="x" data-forget="${f.code}" aria-label="Retirer ${esc(f.name)}">✕</button></li>`).join('');
@@ -342,7 +404,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   const startBot = (level, color) => begin({ id: crypto.randomUUID(), kind: 'ai', level, me: color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color, opp: { pid: 'ordi-' + level, name: `Ordinateur (${BOTS[level].name})` }, time: null });
   $('ailevel').innerHTML = BOTS.map((b, i) => `<option value="${i}"${i === store.get('bot', 1) ? ' selected' : ''}>${b.name}</option>`).join('');
-  $('ftime').innerHTML = Object.entries(TIMES).map(([k, t]) => `<option value="${k}"${k === '600+0' ? ' selected' : ''}>${t}</option>`).join('');
+  $('ltime').innerHTML = $('ftime').innerHTML = Object.entries(TIMES).map(([k, t]) => `<option value="${k}"${k === '600+0' ? ' selected' : ''}>${t}</option>`).join('');
   $('aiform').onsubmit = e => { e.preventDefault(); note(''); store.set('bot', +$('ailevel').value); startBot(+$('ailevel').value, $('aicolor').value); };
   const startSolo = () => begin({ id: crypto.randomUUID(), kind: 'solo', me: 'w', opp: { pid: 'seul', name: 'Noirs' }, time: null });
   $('startsolo').onclick = () => { note(''); startSolo(); };
@@ -398,6 +460,6 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     think();
   } catch { M = null; store.set('live', null); }
   if (!online && (store.get('netplay', false) || M?.kind === 'friend')) goOnline();
-  render();
-  return { refresh: render, active, versusFriend: () => active() && M.kind === 'friend', startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
+  showInvite(); render();
+  return { invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && M.kind === 'friend', startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
 }

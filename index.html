@@ -22,9 +22,7 @@
   <form id="find" role="search"><button id="findbtn" aria-label="Rechercher une partie" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.500"/><path d="m15.500 15.500 5 5"/></svg></button>
     <input id="findbox" type="search" placeholder="Joueur, note, catégorie…" aria-label="Rechercher une partie" autocomplete="off" spellcheck="false" tabindex="-1"></form>
 </div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="liquid" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-  <feTurbulence type="fractalNoise" baseFrequency=".011 .007" numOctaves="1" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="3" result="m"/>
-  <feDisplacementMap in="SourceGraphic" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<svg id="lenses" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
 <button id="chip" popovertarget="usermenu" hidden></button>
 <div id="usermenu" popover aria-label="Votre compte chess.com">
   <div id="userinfo"></div>
@@ -155,6 +153,16 @@
       </div>
       <div id="friendbox" hidden>
         <p id="offline">Le jeu entre amis fonctionne dans l’extension PabChess, pas dans cette version en ligne.</p>
+        <form id="invited" hidden>
+          <h2 id="invfrom"></h2>
+          <p id="invinfo"></p>
+          <label for="invname">Votre nom ou votre pseudo chess.com</label>
+          <input id="invname" maxlength="25" required autocomplete="off" autocapitalize="none" spellcheck="false">
+          <label class="set" id="invlinkbox">C’est mon pseudo chess.com, lier mon compte <input id="invlink" type="checkbox"></label>
+          <p id="invmsg" role="status"></p>
+          <div class="row"><button class="primary" id="invgo">Rejoindre la partie</button><button type="button" id="invno">Non merci</button></div>
+          <p class="hint">Gratuit, sans inscription ni mot de passe. La partie passe directement entre vos deux appareils : votre ami peut voir votre adresse IP.</p>
+        </form>
         <form id="connect">
           <label for="myname">Votre nom de joueur</label>
           <div class="row"><input id="myname" maxlength="25" required autocomplete="off"><button class="primary">Me connecter</button></div>
@@ -162,6 +170,15 @@
         </form>
         <div id="connected" hidden>
           <p id="netmsg" role="status"></p>
+          <div id="invitebox">
+            <h2>Inviter avec un lien</h2>
+            <label class="set">Cadence <select id="ltime"></select></label>
+            <label class="set">Votre couleur <select id="lcolor"><option value="r">Au hasard</option><option value="w">Blancs</option><option value="b">Noirs</option></select></label>
+            <button class="primary" id="invite">Copier le lien d’invitation</button>
+            <input id="invurl" readonly aria-label="Lien d’invitation" hidden>
+            <p class="hint">Envoyez-le par message. Votre ami entre son nom, puis sa demande s’affiche ici. Gardez PabChess ouvert en l’attendant.</p>
+          </div>
+          <h2>Ou avec un code</h2>
           <div id="codebox"><span>Votre code <b id="mycode"></b></span><button id="copycode">Copier</button></div>
           <p class="hint">Envoyez ce code à vos amis. Vous recevez leurs demandes tant que PabChess est ouvert.</p>
           <form id="friendform">

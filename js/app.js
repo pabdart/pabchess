@@ -6,6 +6,7 @@ import { canSpeak, hush, onVoices, say, useVoice } from './voice.js';
 import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
+import { setupGlass } from './glass.js';
 import { setupTrain } from './train.js';
 
 const $ = id => document.getElementById(id);
@@ -844,6 +845,7 @@ addEventListener('pointermove', e => {
 }, { passive: true });
 // Seuls les navigateurs Chromium savent déformer l'arrière-plan avec un filtre SVG.
 document.documentElement.classList.toggle('chromium', Boolean(navigator.userAgentData?.brands.some(b => b.brand === 'Chromium')));
+if (document.documentElement.classList.contains('chromium')) setupGlass($('lenses'), ['tabs', 'find', 'side', 'chip', 'offer'].map($));
 
 /* ---------- Réglages et guide ---------- */
 
@@ -1058,11 +1060,12 @@ function showTrain(mode) {
 train = setupTrain({ store, still, goodMove, openMistake, mistakes: () => { renderQuiz(); return Q.list.filter(x => x.g !== demo); } });
 play = setupPlay({
   store, esc, online, still, showPage: showPlay,
+  identify: async name => { const p = await profile(name); link(p.name); return p.name; },
   analyse: pgn => launch({ pgn, evals: store.get('games', []).find(g => g.pgn === pgn)?.evals }, err => showError(pgnError(err))),
   changed: () => $('tabs').querySelector('[data-act=play]').classList.toggle('dot', Boolean(play?.myTurn()) && page !== 'play'),
 });
 renderSide(); renderChip();
-if (!wanted) showHome();
+if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' }); } else if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
 

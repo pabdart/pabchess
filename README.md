@@ -57,3 +57,7 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 `js/train.js` (page) et `js/puzzles.js` (choix et score) ; `data/puzzles.json` contient 2 531 problèmes de la [base Lichess](https://database.lichess.org/#puzzles) (CC0), de 400 à 2600, répartis par thème et par niveau. Pour refaire la sélection : `node scripts/build-puzzles.mjs lichess_db_puzzle.csv`. « Mes fautes » reprend les erreurs des dernières parties analysées.
 
 « Parcours » : 60 niveaux en six rangs (Bois à Cristal), trois problèmes et trois cœurs par niveau, une étoile par cœur restant. Réussir l'épreuve d'un rang ouvre le suivant.
+
+## Invitations
+
+`js/invite.js` : le lien `…/pabchess/#ami=CODE&de=NOM&temps=600+0&couleur=r` ouvre une carte d'invitation sur le site GitHub Pages. L'invité donne son nom (ou lie son compte chess.com, sans vérification qu'il en est le propriétaire), puis sa demande arrive chez celui qui invite, qui doit avoir PabChess ouvert.
