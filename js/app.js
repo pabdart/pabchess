@@ -7,6 +7,7 @@ import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
 import { setupGlass } from './glass.js';
+import { openCurtain } from './party.js';
 import { setupTrain } from './train.js';
 
 const $ = id => document.getElementById(id);
@@ -1071,7 +1072,8 @@ if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' 
 
 const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; };
 setColors(store.get('colors', 'marine'));
-$('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
+if (!sessionStorage.getItem('curtain')) { sessionStorage.setItem('curtain', '1'); openCurtain(); }
+$('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); if (e.target.value === 'orange') { $('setdlg').close(); openCurtain(); } };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); train.setTheme(t); };
 setTheme(store.get('theme', 'marine'));
 $('theme').onchange = e => { setTheme(e.target.value); store.set('theme', e.target.value); };

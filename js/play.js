@@ -1,5 +1,6 @@
 // Jouer : contre l'ordinateur ou contre un ami, avec demandes de partie, statistiques et classement.
 import { Chess } from '../vendor/chess.js';
+import { rainHearts } from './party.js';
 import { inviteLink, readInvite } from './invite.js';
 import { Board } from './board.js';
 import { BOTS, botMove, stopBot } from './engine.js';
@@ -126,6 +127,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       store.set(M.kind === 'ai' ? 'botresults' : 'results', [...store.get(M.kind === 'ai' ? 'botresults' : 'results', []).filter(x => x.id !== M.id), g].slice(-2000));
       store.set('matches', [{ id: M.id, at: M.at, pgn: M.pgn, opp: M.opp.name, me: M.me, r }, ...store.get('matches', []).filter(x => x.id !== M.id)].slice(0, 60));
     }
+    if (!solo() && r === M.me) rainHearts();
     save(); render();
   }
 

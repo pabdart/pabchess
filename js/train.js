@@ -1,6 +1,7 @@
 // Page d'entraînement : problèmes à mon niveau, par thème, à revoir, et mes propres fautes.
 import { Chess } from '../vendor/chess.js';
 import { Board } from './board.js';
+import { rainHearts } from './party.js';
 import { CLASSES, sanFr } from './analysis.js';
 import { HEARTS, LEVELS, PER_LEVEL, THEMES, TIERS, currentLevel, isOpen, levelInfo, newScore, parsePuzzles, pickPuzzle, starsFor, streak } from './puzzles.js';
 
@@ -120,7 +121,7 @@ export function setupTrain({ store, still, mistakes, goodMove, openMistake }) {
   function loseHeart() { if (L) { L.hearts--; renderGame(); } }
   function endLevel() {
     L.over = true; L.stars = starsFor(L.hearts);
-    if (L.stars) { const d = get(); d.path[L.n] = Math.max(d.path[L.n] || 0, L.stars); store.set('train', d); }
+    if (L.stars) { const d = get(); d.path[L.n] = Math.max(d.path[L.n] || 0, L.stars); store.set('train', d); rainHearts(); }
   }
   function renderGame() {
     $('tgame').hidden = !L;
