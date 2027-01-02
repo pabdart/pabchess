@@ -786,7 +786,8 @@ $('side').onclick = e => {
 
 /* ---------- Barre du bas ---------- */
 
-const TABBAR = [['home', 'home', 'Accueil'], ['play', 'play', 'Jouer'], ['train', 'target', 'Exercices'], ['review', 'chart', 'Analyse'], ['lib', 'folder', 'Parties'], ['settings', 'gear', 'Réglages']];
+// « Jouer » est au centre de la barre, loupe comprise.
+const TABBAR = [['home', 'home', 'Accueil'], ['train', 'target', 'Exercices'], ['review', 'chart', 'Analyse'], ['play', 'play', 'Jouer'], ['lib', 'folder', 'Parties'], ['settings', 'gear', 'Réglages']];
 $('tabs').insertAdjacentHTML('beforeend', TABBAR.map(([act, icon, name]) => `<button data-act="${act}" class="${icon}" aria-label="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><span>${name}</span></button>`).join(''));
 function lensTo(b) {
   const l = $('lens'), from = parseFloat(l.dataset.x ?? b.offsetLeft), far = Math.abs(b.offsetLeft - from);
@@ -1088,8 +1089,8 @@ function renderMe() {
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const on = play?.active();
   const [name, about] = $('homebot').querySelectorAll('b,small');
-  name.textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur';
-  about.textContent = on ? (play.myTurn() ? 'C’est à vous de jouer' : 'Votre partie est en cours') : 'Cinq niveaux, sept modes de jeu';
+  name.textContent = on ? 'Reprendre la partie' : 'Ordinateur';
+  about.textContent = on ? (play.myTurn() ? 'C’est à vous de jouer' : 'Votre partie est en cours') : 'Cinq niveaux';
   $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
@@ -1130,7 +1131,7 @@ function showHome() {
   const user = store.get('user', ''), list = store.get('games', []);
   $('homeform').hidden = online || Boolean(user);
   $('homegames').hidden = online || !user;
-  $('homelead').textContent = user ? `Bonjour ${user}. À vous de jouer !` : 'À vous de jouer !';
+  $('homelead').textContent = user ? `Bonjour ${user} !` : 'Jouez, entraînez-vous, progressez.';
   $('homeresume').hidden = Boolean(list.length);
   const mine = user && currentUser.toLowerCase() === user.toLowerCase() ? found.slice(0, 5) : [];
   const done = new Set(list.map(g => g.pgn));

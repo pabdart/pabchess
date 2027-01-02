@@ -441,11 +441,13 @@ body:not(.still) #mcard:is(.win,.loss,.draw){animation:bloom .7s var(--soft-spri
 #logo span{display:inline-block}
 #homelead{margin:10px 0 24px;text-wrap:balance}
 #homeform{margin-top:14px}#homeform label{display:block;margin-bottom:8px}#homeform input{min-width:0;flex:1}
-#playcard{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:620px;margin:0 auto;box-shadow:none!important}
-#home #playcard button{min-height:104px;padding:12px 10px;border-radius:26px;display:grid;justify-items:center;align-content:center;gap:4px;text-align:center}
-#home #playcard #homebot{grid-column:1/-1;min-height:112px;display:flex;justify-content:center;align-items:center;gap:18px;text-align:left}
-#playcard .pc{position:static;inset:auto;flex:none;width:44px;height:44px;background-size:contain;background-repeat:no-repeat;background-position:center}#homebot .pc{width:76px;height:76px}
-#playcard b{display:block;font-size:18px;line-height:1.2}#playcard small{font-size:14px;font-weight:500}#homebot b{font-size:clamp(22px,3.4vw,30px)}#homebot small{font-size:16px}
+#home #playtitle{margin:0 0 12px;font-size:26px}
+#playcard{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:680px;margin:0 auto;box-shadow:none!important}
+#home #playcard button{min-height:118px;padding:12px 8px;border-radius:26px;display:grid;justify-items:center;align-content:center;gap:5px;text-align:center}
+#playcard:has([hidden]){grid-template-columns:minmax(0,300px);justify-content:center}
+#playcard .pc{position:static;inset:auto;width:46px;height:46px;background-size:contain;background-repeat:no-repeat;background-position:center}
+#playcard b{display:block;font-size:18px;line-height:1.2}#playcard small{font-size:14px;font-weight:500}
+@media(max-width:600px){#playcard:not(:has([hidden])){grid-template-columns:1fr 1fr}}
 #playcard button:hover .pc{animation:hop .8s var(--soft-spring)}body.still #playcard .pc{animation:none}
 #bento{position:relative;z-index:1;width:min(1120px,100%);padding:0 20px;display:grid;gap:16px;align-items:start}
 #bento article{padding:20px 22px;border-radius:30px;background:linear-gradient(165deg,#ffffff24,#ffffff0d 50%,#ffffff17);box-shadow:var(--rim),0 12px 40px #0000002b}
@@ -458,6 +460,9 @@ body:not(.still) #mcard:is(.win,.loss,.draw){animation:bloom .7s var(--soft-spri
 #me dt{color:#dfe2f8}#me dd{margin:0;font-weight:800;font-size:22px;line-height:1.1;text-align:right}#me small{display:block;font-size:13px;font-weight:500;color:#dfe2f8}
 .form{display:inline-flex;gap:5px}.form i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800;color:#fff;background:#6c688a}.form .win{background:#3c7426}.form .loss{background:#b0362a}
 #bento .homelist{background:#0000001f;box-shadow:none}
+#bento h3{margin:20px 0 8px;font-size:16px}
+@media(min-width:700px){#me{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:14px 30px}#me div{display:grid;justify-items:center;gap:4px}#me dt{font-size:14px;order:2}#me dd{text-align:center}}
+#tabs [data-act=play] svg{scale:1.18}#tabs [data-act=play] span{font-weight:800}
 #floats b{position:absolute;inset:auto;width:clamp(90px,11vw,160px);aspect-ratio:1;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 16px 20px #0006);animation:float 9s ease-in-out infinite alternate}
 #floats b:nth-child(1){left:max(8%,96px);top:190px;rotate:-14deg}#floats b:nth-child(2){right:6%;top:170px;rotate:13deg;animation-duration:11s;animation-delay:-4s}
 #floats b:nth-child(3){left:15%;top:24px;width:80px;rotate:10deg;animation-duration:13s;animation-delay:-7s}#floats b:nth-child(4){right:21%;top:18px;width:74px;rotate:-10deg;animation-duration:12s;animation-delay:-2s}
@@ -466,9 +471,9 @@ body:not(.still) #bento article{animation:rise .8s var(--soft-spring) backwards;
 body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
 @media(min-width:700px){#homein{padding-inline:20px}#bento{padding:0 100px}}
 @media(min-width:1000px){
-  #bento{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);width:min(1320px,100%)}
-  #quizcard{grid-row:span 5;grid-template-columns:minmax(0,1.5fr) minmax(190px,1fr);align-items:center}
-  #bento:has(#quizcard[hidden]){grid-template-columns:1fr 1fr}
+  #bento{grid-template-columns:repeat(2,minmax(0,1fr));width:min(1320px,100%);align-items:stretch}
+  #quizcard{grid-template-columns:minmax(0,1.25fr) minmax(170px,1fr);align-items:center}
+  #mecard,#bento:has(#quizcard[hidden]) #reviewcard{grid-column:1/-1}
 }
 @media(max-width:1000px){#floats{display:none}}
 [data-colors=orange] #logo span+span{margin:0 0 0 .06em;padding:0 .09em .05em}

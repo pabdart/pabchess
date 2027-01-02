@@ -37,15 +37,17 @@
   <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b><i class="mask"></i><i class="mask"></i><i class="heart"></i><i class="heart"></i><i class="heart"></i><i class="flute"></i><i class="rose"></i></div>
   <div id="homein">
     <h1 id="logo"><span>Pab</span><span>Chess</span></h1>
-    <p id="homelead">À vous de jouer.</p>
+    <p id="homelead">Jouez, entraînez-vous, progressez.</p>
+    <h2 id="playtitle">Jouer</h2>
     <div id="playcard" data-board="marine">
-      <button id="homebot" class="gold"><i class="pc wk" aria-hidden="true"></i><span><b>Contre l’ordinateur</b><small>Cinq niveaux, sept modes de jeu</small></span></button>
+      <button id="homebot" class="gold"><i class="pc wk" aria-hidden="true"></i><span><b>Ordinateur</b><small>Cinq niveaux</small></span></button>
       <button id="homeworld"><i class="pc wq" aria-hidden="true"></i><span><b>En ligne</b><small>Le monde entier</small></span></button>
       <button id="homefriend"><i class="pc wn" aria-hidden="true"></i><span><b>Un ami</b><small>Avec un lien</small></span></button>
       <button id="homesolo"><i class="pc wp" aria-hidden="true"></i><span><b>Seul</b><small>Les deux camps</small></span></button>
     </div>
   </div>
   <div id="bento">
+    <article id="mecard" hidden aria-label="Vos statistiques"><dl id="me"></dl></article>
     <article id="quizcard" hidden>
       <div id="quiz"></div>
       <div id="quizside">
@@ -68,10 +70,9 @@
         <button id="homeresume">Voir un exemple</button>
       </div>
       <p id="homemsg" role="status"></p>
+      <div id="homemine" hidden><h3>Vos dernières parties</h3><ul id="homefound" class="homelist"></ul></div>
+      <div id="homerecent" hidden><h3>Dernières analyses</h3><ul id="homelist" class="homelist"></ul></div>
     </article>
-    <article id="mecard" hidden><h2>Vous</h2><dl id="me"></dl></article>
-    <article id="homemine" hidden><h2>Vos dernières parties</h2><ul id="homefound" class="homelist"></ul></article>
-    <article id="homerecent" hidden><h2>Dernières analyses</h2><ul id="homelist" class="homelist"></ul></article>
   </div>
 </section>
 <main>
