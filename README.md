@@ -51,3 +51,7 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 - Les résultats sont gardés dans le navigateur et échangés entre adversaires pour établir un classement Elo commun. Rien ne les certifie : c'est un classement entre amis.
 
 `vendor/peerjs.min.js` est sous licence MIT (voir `vendor/peerjs.LICENSE`).
+
+## Exercices
+
+`js/train.js` (page) et `js/puzzles.js` (choix et score) ; `data/puzzles.json` contient 2 531 problèmes de la [base Lichess](https://database.lichess.org/#puzzles) (CC0), de 400 à 2600, répartis par thème et par niveau. Pour refaire la sélection : `node scripts/build-puzzles.mjs lichess_db_puzzle.csv`. « Mes fautes » reprend les erreurs des dernières parties analysées.

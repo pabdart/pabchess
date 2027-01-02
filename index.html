@@ -57,7 +57,7 @@
         <h2>Le coup à trouver</h2>
         <p id="quiztext" aria-live="polite"></p>
         <p id="quizfrom"></p>
-        <div class="row"><button id="quizshow">Voir la réponse</button><button id="quiznext">Un autre</button><button id="quizgame">Ouvrir la partie</button></div>
+        <div class="row"><button id="quizshow">Voir la réponse</button><button id="quiznext">Un autre</button><button id="quizgame">Ouvrir la partie</button><button id="quizmore">Plus d’exercices</button></div>
       </div>
     </article>
     <article id="playcard">
@@ -179,6 +179,24 @@
     <div id="rankbox" hidden><h2>Classement</h2><div id="rank"></div><p class="hint">Tout le monde part de 1200 points. Il réunit vos parties et celles que vos adversaires ont jouées entre amis.</p></div>
     <div id="statsbox" hidden><h2>Vos statistiques</h2><div id="stats"></div></div>
     <div id="pastbox" hidden><h2>Vos parties jouées</h2><ul id="past" class="list"></ul></div>
+  </div>
+</section>
+
+<section id="train" hidden aria-label="Exercices">
+  <div id="tstage">
+    <div id="drillrow"><div id="drill" data-board="marine"></div></div>
+    <div id="ttools"><button id="tflip">Retourner</button></div>
+  </div>
+  <div id="tpanel">
+    <h1>Exercices</h1>
+    <div id="tcard"><strong id="tstate" aria-live="polite">Chargement…</strong><p id="ttext" aria-live="polite"></p><div class="row" id="tbuttons"></div><p id="tinfo"></p></div>
+    <div id="tmodes" role="group" aria-label="Choix des exercices"><button data-mode="level">À mon niveau</button><button data-mode="theme">Par thème</button><button data-mode="own">Mes fautes</button><button data-mode="retry" id="tretry">À revoir</button></div>
+    <label class="set" id="tthemebox">Thème <select id="ttheme"></select></label>
+    <label class="set" id="tlevelbox">Difficulté <select id="tlevel"><option value="easy">Plus facile</option><option value="" selected>Adaptée à mon score</option><option value="hard">Plus difficile</option></select></label>
+    <h2>Votre progression</h2>
+    <dl id="tstats"></dl>
+    <div id="tthemes" hidden><h2>Vos thèmes, du plus faible au plus fort</h2><ul id="tbars"></ul></div>
+    <p class="hint">Seul le premier essai compte pour le score. Problèmes issus de la base libre de Lichess.</p>
   </div>
 </section>
 
