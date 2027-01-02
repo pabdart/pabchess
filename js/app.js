@@ -1066,7 +1066,7 @@ if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
 
-const setColors = c => { $('colors').value = c; document.documentElement.dataset.colors = c; };
+const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; };
 setColors(store.get('colors', 'marine'));
 $('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); train.setTheme(t); };

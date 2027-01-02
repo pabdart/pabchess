@@ -574,5 +574,10 @@ body:not(.still) .node.now span{animation:hop 1.600s ease-in-out infinite altern
 body:has(#train:not([hidden]) #tmap:not([hidden])) #chip{background:#3a45b8;color:#fff}
 @media(max-width:899px){body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){display:flex;position:fixed;top:14px;right:24px;z-index:13;padding:4px}body:has(#train:not([hidden]) #tmap:not([hidden])) #chip.out{display:none!important}#train:not([hidden]) #tmap #mapfree{margin-right:0}body:has(#chip:not([hidden],.out)) #tmap header{padding-right:76px}body:has(#tmap:not([hidden])) #chip span{display:none}#usermenu{position:fixed}}
 .stars i{width:64px!important;height:64px!important}
+/* Choix des couleurs : des boutons, car les menus du Mac ignorent la couleur du texte */
+#colors{margin:0;padding:8px 0 12px;border:0;border-bottom:1px solid var(--line)}#colors legend{padding:10px 0 4px;font-weight:600;float:left;width:100%}
+#colors label{display:flex;align-items:center;gap:12px;clear:both;min-height:44px;padding:0 12px;margin:0;border-radius:16px;font-weight:600;cursor:pointer}#colors label:hover,#colors label:has(:checked){background:var(--fill)}
+#colors input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--accent)}
+#colors .pink{color:light-dark(#c4006a,#ff6ab8);font-weight:800}#colors .pink input{accent-color:#ff3d9a}
 @media(prefers-reduced-transparency:reduce){#side,#side.open,#tabs,#find,#results{background:rgb(var(--tint));backdrop-filter:none}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

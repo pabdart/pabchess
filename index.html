@@ -266,7 +266,11 @@
 
 <dialog id="setdlg" aria-labelledby="settitle">
   <div class="dlghead"><h2 id="settitle">Réglages</h2><button class="x" aria-label="Fermer">✕</button></div>
-  <label class="set">Couleurs <select id="colors"><option value="marine">Assorties à l’échiquier</option><option value="bleu">Bleu et jaune</option><option value="orange">Noir et orange</option></select></label>
+  <fieldset id="colors"><legend>Couleurs</legend>
+    <label><input type="radio" name="colors" value="marine">Assorties à l’échiquier</label>
+    <label><input type="radio" name="colors" value="bleu">Bleu et jaune</label>
+    <label class="pink"><input type="radio" name="colors" value="orange">Version coquine -18</label>
+  </fieldset>
   <label class="set">Échiquier <select id="theme">
     <option value="marine">PabChess</option><option value="bois">Bois</option><option value="vert">Vert</option>
     <option value="bleu">Bleu</option><option value="gris">Gris</option><option value="violet">Violet</option></select></label>
