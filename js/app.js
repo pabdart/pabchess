@@ -900,7 +900,6 @@ async function showPhoto(blob) {
   if (wallUrl) URL.revokeObjectURL(wallUrl);
   wallUrl = blob ? URL.createObjectURL(blob) : null;
   $('wall').firstElementChild.style.backgroundImage = blob ? `url(${wallUrl})` : '';
-  $('home').classList.toggle('nophoto', !blob);
   $('wall').hidden = $('photodrop').hidden = $('phototune').hidden = !blob;
   showPlace(); photoShown();
   $('photopick').textContent = blob ? 'Changer' : 'Choisir une photo';
@@ -910,7 +909,6 @@ const PHOTO_HINT = $('photomsg').textContent;
 setDim(store.get('dim', 45));
 $('dim').oninput = e => { setDim(e.target.value); store.set('dim', +e.target.value); };
 $('photopick').onclick = () => $('photofile').click();
-$('homephoto').onclick = () => $('photofile').click();
 $('photofile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; usePhoto(file); };
 // Une image glissée sur l'accueil devient aussi la photo de fond.
 $('home').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
@@ -925,8 +923,17 @@ async function usePhoto(file) {
   setPlace({}); await showPhoto(blob);
   try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
 }
-$('photodrop').onclick = async () => { showPhoto(null); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
-loadPhoto().then(showPhoto).catch(() => showPhoto(null));
+$('photodrop').onclick = async () => { showPhoto(null); store.set('noown', true); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
+// Une extension personnelle peut contenir sa propre photo (fond-perso.webp) ; elle n'est jamais dans le dépôt.
+async function ownPhoto() {
+  if (location.protocol !== 'chrome-extension:' || store.get('noown', false)) return null;
+  const r = await fetch('fond-perso.webp').catch(() => null);
+  if (!r?.ok) return null;
+  if (store.get('photopink', null) === null) setPink(true);
+  if (store.get('dim', null) === null) setDim(20);
+  return r.blob();
+}
+loadPhoto().catch(() => null).then(async b => b ?? await ownPhoto()).then(b => b && showPhoto(b)).catch(() => {});
 
 const STEPS = [
   ['nav', 'Parcourez la partie', 'Avancez coup par coup avec ces boutons, ou avec les flèches du clavier.'],
