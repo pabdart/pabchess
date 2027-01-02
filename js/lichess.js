@@ -95,6 +95,12 @@ export class Lichess {
   }
   // Part des joueurs de Lichess moins bien classés, ou null si le classement n'est pas encore sûr.
   async percentile(speed) { const d = await (await this.call(`/api/user/${encodeURIComponent(this.me.id)}/perf/${speed}`)).json(); return Number.isFinite(d.percentile) && !d.perf?.glicko?.provisional ? d.percentile : null; }
+  // Joueurs de PabChess, du mieux classé au moins bien classé ; false si l'équipe n'existe pas.
+  async team(id = 'pabchess') {
+    const list = [];
+    try { await readLines((await this.call(`/api/team/${id}/users?full=true`)).body, u => { if (u.title !== 'BOT' && !u.disabled) list.push(u); }); } catch (err) { if (err.status === 404) return false; throw err; }
+    return list.map(({ id, username, name, perfs }) => { const p = perfs?.rapid, on = p?.games > 0; return { id, name: username ?? name ?? id, elo: on ? p.rating : 0, games: p?.games ?? 0, sure: !p?.prov }; }).sort((a, b) => b.elo - a.elo);
+  }
   forget() { this.me = null; this.store.set('lichess', null); }
   async logout() { try { await this.call('/api/token', { method: 'DELETE' }); } finally { this.forget(); } }
 

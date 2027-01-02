@@ -1039,6 +1039,8 @@ function renderMe() {
   if (t) rows.push(['Parcours', `Niveau ${t.level}<small>rang ${t.tier}</small>`]);
   if (t) rows.push(['Score aux exercices', `${t.score}<small>${t.days} jour${t.days > 1 ? 's' : ''} de suite</small>`]);
   if (place >= 0) rows.push(['Classement entre amis', `${place + 1}<sup>${place ? 'e' : 'er'}</sup> sur ${rank.length}<small>${Math.round(rank[place].elo)} points</small>`]);
+  const li = store.get('lichess', null)?.rapid;
+  if (li) rows.push(['Elo en ligne', `${li.elo}${li.sure ? '' : ' ?'}<small>${li.games} partie${li.games > 1 ? 's' : ''} rapide${li.games > 1 ? 's' : ''}</small>`]);
   $('mecard').hidden = !rows.length;
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const on = play?.active();

@@ -679,5 +679,6 @@ body.still #brand{transition:none}
 #waccount{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#waccount button{margin-left:auto}#wrank td:first-child,#wrank th:nth-child(2){text-align:left}#wrank .me{background:var(--fill)}#wrank th:nth-child(2){overflow-wrap:anywhere}
 .player small{font-size:14px;opacity:.8;margin-left:6px}
 @media(max-width:480px){#versus button{font-size:15px;padding:0 2px}}
+#wteam{margin:20px 0}#wjoin{display:block;padding:12px 18px;margin-bottom:12px;border-radius:22px;text-align:center;font-weight:700;text-decoration:none;background:var(--accent);color:var(--onaccent)}#wjoin[hidden]{display:none}#wplace{font-weight:600}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

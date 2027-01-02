@@ -132,7 +132,6 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
       M.pgn = pgn();
       const me = { p: pid, n: meName() }, opp = { p: M.opp.pid, n: world() ? 'Joueurs Lichess' : M.opp.name };
       const g = { id: M.id, at: M.at, w: M.me === 'w' ? me : opp, b: M.me === 'w' ? opp : me, r };
-      if (world()) Object.assign(g, { met: M.opp.name, elo: M.opp.elo, speed: M.speed });
       const key = { ai: 'botresults', lichess: 'liresults' }[M.kind] ?? 'results';
       store.set(key, [...store.get(key, []).filter(x => x.id !== M.id), g].slice(-2000));
       store.set('matches', [{ id: M.id, at: M.at, pgn: M.pgn, opp: M.opp.name, me: M.me, r }, ...store.get('matches', []).filter(x => x.id !== M.id)].slice(0, 60));
@@ -222,16 +221,14 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   async function tell(what) { try { await li.act(M.id, what); } catch (err) { note(err.message); } }
   // Relit mes points chez Lichess ; après une partie, ils changent au bout d'un instant.
   async function points(pause = 2500) {
-    const last = world() && M.result ? M.id : null;
     await new Promise(r => setTimeout(r, pause));
     if (!li.on) return;
     try {
       await li.refresh();
-      if (last) store.set('liresults', store.get('liresults', []).map(g => g.id === last && li.me[g.speed] ? { ...g, mine: li.me[g.speed].elo } : g));
       const best = ['rapid', 'classical'].filter(k => li.me[k]).sort((a, b) => li.me[b].games - li.me[a].games)[0];
       if (best) { li.me.better = { speed: best, percent: await li.percentile(best) }; store.set('lichess', li.me); }
     } catch (err) { if (!li.on) sayWorld = err.message; }
-    renderWorld();
+    renderWorld(); loadTeam(true);
   }
   function renderWorld() {
     const box = $('worldbox'), me = li.me;
@@ -239,25 +236,40 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     $('woffline').hidden = !online; $('wlogin').hidden = online || li.on; $('wready').hidden = online || !li.on;
     $('wmsg').textContent = sayWorld; $('wmsg').hidden = !sayWorld;
     $('wform').hidden = Boolean(seeking); $('wseek').hidden = !seeking;
+    renderTeam(); loadTeam();
     if (!li.on) return;
     $('wname').textContent = me.name;
     const SPEED = { rapid: 'Rapide', classical: 'Longue' }, cards = ['rapid', 'classical'].map(k => `<div><dt>${SPEED[k]}</dt><dd>${me[k] ? `${me[k].elo}${me[k].sure ? '' : ' ?'}` : '–'}</dd><small>${me[k] ? `${me[k].games} partie${me[k].games > 1 ? 's' : ''}` : 'pas encore jouée'}</small></div>`);
     $('wpoints').innerHTML = cards.join('');
-    const b = me.better, log = store.get('liresults', []).filter(g => g.elo), last = log.at(-1);
+    const b = me.better;
     $('wbetter').textContent = b?.percent != null ? `Mieux classé que ${Math.round(b.percent)} % des joueurs de Lichess en partie ${b.speed === 'rapid' ? 'rapide' : 'longue'}.`
       : me.rapid || me.classical ? 'Le « ? » veut dire que votre niveau n’est pas encore sûr : il se précise en jouant.' : 'Jouez une partie classée pour obtenir vos points.';
-    // Classement : moi et les joueurs rencontrés dans la cadence de ma dernière partie, avec leurs derniers points connus.
-    const speed = last?.speed, met = new Map(log.filter(g => g.speed === speed).map(g => [g.met, { n: g.met, elo: g.elo }]));
-    const list = [...met.values(), ...(me[speed] ? [{ n: me.name, elo: me[speed].elo, me: true }] : [])].sort((x, y) => y.elo - x.elo), at = list.findIndex(x => x.me);
-    $('wrankbox').hidden = !met.size;
-    $('wrank').innerHTML = table(['', 'Joueur', 'Points'], list.map((p, i) => [p, i]).filter(([, i]) => i < 10 || i === at).map(([p, i]) => `<tr${p.me ? ' class="me"' : ''}><td><span class="medal m${i + 1}">${i + 1}</span></td><th>${esc(p.n)}</th><td><b>${p.elo}</b></td></tr>`));
   }
+  // Classement des joueurs de PabChess : les membres de l'équipe « pabchess » chez Lichess, avec leurs points.
+  let team = null, teamAt = 0; // team : null tant qu'il n'est pas lu, false si l'équipe n'existe pas
+  async function loadTeam(force) {
+    if (online || opponent !== 'world' || (!force && Date.now() - teamAt < 120000)) return;
+    teamAt = Date.now();
+    try { team = await li.team(); } catch { team ??= []; $('wplace').textContent = 'Le classement ne répond pas pour le moment.'; $('wteam').hidden = false; return; }
+    renderTeam();
+  }
+  function renderTeam() {
+    $('wteam').hidden = online || team === null;
+    if (team === null) return;
+    const at = team ? team.findIndex(p => p.id === li.me?.id) : -1, ranked = team ? team.filter(p => p.elo).length : 0;
+    $('wjoin').hidden = !team || at >= 0 || !li.on;
+    $('wplace').textContent = !team ? 'Le classement n’est pas encore ouvert.' : at < 0 ? (li.on ? 'Inscrivez-vous une fois chez Lichess, puis revenez ici : vous apparaîtrez dans la liste.' : 'Connectez-vous pour y participer.')
+      : team[at].elo ? `Vous êtes ${at + 1}${at ? 'e' : 'er'} sur ${ranked}.` : 'Vous êtes inscrit. Jouez une partie rapide classée pour obtenir votre place.';
+    $('wrank').innerHTML = team && team.length ? table(['', 'Joueur', 'Elo', 'Parties'], team.map((p, i) => [p, i]).filter(([, i]) => i < 50 || i === at).map(([p, i]) => `<tr${i === at ? ' class="me"' : ''}><td><span class="medal m${p.elo ? i + 1 : 0}">${p.elo ? i + 1 : '–'}</span></td><th>${esc(p.name)}</th><td><b>${p.elo ? `${p.elo}${p.sure ? '' : ' ?'}` : '–'}</b></td><td>${p.games}</td></tr>`)) : '';
+  }
+  // Au retour de la page d'inscription, la liste est relue.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && team && li.on && !team.some(p => p.id === li.me.id)) loadTeam(true); });
   setInterval(() => { if (seeking) { const s = Math.floor((Date.now() - seeking.at) / 1000); $('wwait').textContent = `Recherche d’un adversaire… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 500);
 
   /* ---------- Liaison avec l'adversaire ---------- */
 
   const net = new Net({
-    status(state, message) { $('netmsg').textContent = state === 'on' ? 'En ligne : vos amis peuvent vous défier.' : message; renderLobby(); if (state === 'on' && M?.lost) resume(); if (state === 'on') join(); else if (joining) sayInvite(message); },
+    status(state, message) { $('netmsg').textContent = state === 'on' ? 'Connecté : vos amis peuvent vous défier.' : message; renderLobby(); if (state === 'on' && M?.lost) resume(); if (state === 'on') join(); else if (joining) sayInvite(message); },
     close(conn) {
       if (offer?.conn === conn) closeOffer();
       if (ask?.conn === conn) { const a = ask; endAsk(); note(`${a.name || 'Ce joueur'} n’est plus connecté.`); }
