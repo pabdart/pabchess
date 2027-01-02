@@ -7,7 +7,7 @@ import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
 import { setupGlass } from './glass.js';
-import { loadPhoto, removePhoto, savePhoto, shrink } from './photo.js';
+import { loadPhoto, placePhoto, removePhoto, savePhoto, shrink } from './photo.js';
 import { setupTrain } from './train.js';
 
 const $ = id => document.getElementById(id);
@@ -862,12 +862,34 @@ for (const id of ['arrows', 'motion']) {
 document.body.classList.toggle('still', still());
 
 // Photo de fond de l'accueil
-let wallUrl = null;
-function showPhoto(blob) {
+let wallUrl = null, wallSize = null;
+const PLACE = { zoom: 1, x: 0, y: 0 };
+let place = { ...PLACE, ...store.get('place', {}) };
+function movePhoto() {
+  if (!wallSize) return;
+  const p = placePhoto(wallSize.w, wallSize.h, document.documentElement.clientWidth, innerHeight, place), i = $('wall').firstElementChild, [t, r, b, l] = p.edges;
+  Object.assign(i.style, { left: p.left + 'px', top: p.top + 'px', width: p.w + 'px', height: p.h + 'px' });
+  // Un bord visible se fond dans le décor.
+  i.style.maskImage = `linear-gradient(90deg,#0000 0,#000 ${l ? 22 : 0}%,#000 ${r ? 78 : 100}%,#0000 100%),linear-gradient(#0000 0,#000 ${t ? 18 : 0}%,#000 ${b ? 82 : 100}%,#0000 100%)`;
+}
+function showPlace() { $('pz').value = place.zoom * 100; $('px').value = Math.round(place.x * 100); $('py').value = Math.round(place.y * 100); movePhoto(); }
+function setPlace(p) { place = p; store.set('place', p); showPlace(); }
+for (const [id, k] of [['pz', 'zoom'], ['px', 'x'], ['py', 'y']]) $(id).oninput = e => setPlace({ ...place, [k]: e.target.value / 100 });
+$('photoreset').onclick = () => setPlace({ ...PLACE });
+addEventListener('resize', movePhoto);
+// Pendant le réglage, la fenêtre s'efface pour laisser voir la photo.
+const peek = on => $('setdlg').classList.toggle('peek', on && page === 'home');
+$('phototune').addEventListener('pointerdown', e => { if (e.target.type === 'range') peek(true); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => peek(false));
+async function showPhoto(blob) {
+  const size = blob && await createImageBitmap(blob);
+  wallSize = size ? { w: size.width, h: size.height } : null;
+  size?.close();
   if (wallUrl) URL.revokeObjectURL(wallUrl);
   wallUrl = blob ? URL.createObjectURL(blob) : null;
-  $('wall').style.backgroundImage = blob ? `url(${wallUrl})` : '';
-  $('wall').hidden = $('photodrop').hidden = $('photodim').hidden = !blob;
+  $('wall').firstElementChild.style.backgroundImage = blob ? `url(${wallUrl})` : '';
+  $('wall').hidden = $('photodrop').hidden = $('phototune').hidden = !blob;
+  showPlace();
   $('photopick').textContent = blob ? 'Changer' : 'Choisir une photo';
 }
 const setDim = v => { $('dim').value = v; $('wall').style.setProperty('--dim', v + '%'); };
@@ -882,7 +904,7 @@ $('photofile').onchange = async e => {
   let blob;
   $('photomsg').textContent = 'Préparation de la photo…';
   try { blob = await shrink(file); } catch { $('photomsg').textContent = 'Cette image ne peut pas être lue. Essayez une photo JPG ou PNG.'; return; }
-  showPhoto(blob);
+  setPlace({ ...PLACE }); await showPhoto(blob);
   try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
 };
 $('photodrop').onclick = async () => { showPhoto(null); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };

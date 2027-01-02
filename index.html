@@ -31,7 +31,7 @@
   <button id="userout">Me déconnecter</button>
 </div>
 <section id="home" hidden aria-label="Accueil">
-  <div id="wall" aria-hidden="true" hidden></div>
+  <div id="wall" aria-hidden="true" hidden><i></i></div>
   <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="floats" data-board="marine" aria-hidden="true"><b class="pc wk"></b><b class="pc wq"></b><b class="pc wn"></b><b class="pc wr"></b><i class="mask"></i><i class="mask"></i><i class="heart"></i><i class="heart"></i><i class="heart"></i><i class="flute"></i><i class="rose"></i></div>
   <div id="homein">
@@ -292,7 +292,13 @@
   <div id="photoset">
     <div class="set"><span>Photo de fond</span><span class="row"><button id="photopick">Choisir une photo</button><button id="photodrop" hidden>Retirer</button></span></div>
     <input type="file" id="photofile" accept="image/*" hidden>
-    <label class="set" id="photodim" hidden>Assombrir la photo <input type="range" id="dim" min="10" max="85" step="5"></label>
+    <div id="phototune" hidden>
+      <label class="set">Assombrir <input type="range" id="dim" min="10" max="85" step="5"></label>
+      <label class="set">Zoom <input type="range" id="pz" min="50" max="250" step="5"></label>
+      <label class="set">Gauche, droite <input type="range" id="px" min="-100" max="100" step="2"></label>
+      <label class="set">Haut, bas <input type="range" id="py" min="-100" max="100" step="2"></label>
+      <button id="photoreset">Recentrer la photo</button>
+    </div>
     <p class="hint" id="photomsg" role="status">Elle reste dans ce navigateur : elle n’est envoyée nulle part.</p>
   </div>
   <label class="set">Échiquier <select id="theme">
