@@ -924,9 +924,9 @@ async function usePhoto(file) {
   try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
 }
 $('photodrop').onclick = async () => { showPhoto(null); store.set('noown', true); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
-// Une extension personnelle peut contenir sa propre photo (fond-perso.webp) ; elle n'est jamais dans le dépôt.
+// L'extension personnelle et l'aperçu privé peuvent contenir leur propre photo (fond-perso.webp) ; elle n'est jamais dans le dépôt.
 async function ownPhoto() {
-  if (location.protocol !== 'chrome-extension:' || store.get('noown', false)) return null;
+  if ((location.protocol !== 'chrome-extension:' && !window.claude) || store.get('noown', false)) return null;
   const r = await fetch('fond-perso.webp').catch(() => null);
   if (!r?.ok) return null;
   if (store.get('photopink', null) === null) setPink(true);
