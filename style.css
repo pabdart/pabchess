@@ -456,7 +456,7 @@ body:not(.still) #mcard:is(.win,.loss,.draw){animation:bloom .7s var(--soft-spri
 #floats b{position:absolute;inset:auto;width:clamp(90px,11vw,160px);aspect-ratio:1;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 16px 20px #0006);animation:float 9s ease-in-out infinite alternate}
 #floats b:nth-child(1){left:max(8%,96px);top:190px;rotate:-14deg}#floats b:nth-child(2){right:6%;top:170px;rotate:13deg;animation-duration:11s;animation-delay:-4s}
 #floats b:nth-child(3){left:15%;top:24px;width:80px;rotate:10deg;animation-duration:13s;animation-delay:-7s}#floats b:nth-child(4){right:21%;top:18px;width:74px;rotate:-10deg;animation-duration:12s;animation-delay:-2s}
-@keyframes float{from{transform:translateY(-12px)}to{transform:translateY(14px) rotate(5deg)}}
+@keyframes float{from{transform:translate(-7px,-18px) rotate(-5deg)}to{transform:translate(8px,18px) rotate(7deg)}}
 body:not(.still) #bento article{animation:rise .8s var(--soft-spring) backwards;animation-delay:.15s}body:not(.still) #bento article+article{animation-delay:.25s}body:not(.still) #bento article+article+article{animation-delay:.35s}
 body:not(.still) #quizside.ok #quiztext{animation:bloom .6s var(--soft-spring)}
 @media(min-width:700px){#homein{padding-inline:20px}#bento{padding:0 100px}}
@@ -631,8 +631,8 @@ body.still #floats i{animation:none}
 /* ---------- Photo de fond ---------- */
 #wall{position:fixed;inset:0;overflow:hidden}#wall i{position:absolute;background:center/100% 100% no-repeat;mask-composite:intersect}#wall[hidden]{display:none}
 #wall::after{content:"";position:absolute;inset:0;background:rgb(var(--tint));opacity:var(--dim,45%)}
-[data-colors=orange] #wall::after{background:#14000b}
-#home.photo .aura{display:none}
+[data-colors=orange] #wall::after{display:none}[data-colors=orange] #wall i{opacity:calc(100% - var(--dim,45%))}
+html:not([data-colors=orange]) #home.photo .aura{display:none}
 #home.photo #bento article{background:linear-gradient(165deg,#ffffff24,#ffffff0d 50%,#ffffff17),rgba(var(--tint),.62);backdrop-filter:blur(14px) saturate(1.4)}
 #home.photo :is(#homelead,#homeform label,#homemsg,#logo){text-shadow:0 1px 3px #000c,0 2px 18px #000a}
 #home.photo #homeacts button:not(.gold){background:rgba(var(--tint),.62)}
@@ -640,5 +640,18 @@ body.still #floats i{animation:none}
 #setdlg{transition:opacity .2s}#setdlg.peek{opacity:.3}#setdlg.peek::backdrop{opacity:0}
 #home #logo span+span{text-shadow:none}
 html:not([data-colors=orange]) #wall.pinkonly{display:none}
+/* ---------- Décor qui réagit à la souris ---------- */
+#home.grab{cursor:grab}#home.grab:active{cursor:grabbing}
+#floats b{animation-duration:6s!important}#wall i{scale:1.04}
+.spark{position:fixed;z-index:30;width:12px;height:12px;margin:-6px;border-radius:50%;pointer-events:none;background:#fff;box-shadow:0 0 12px #adbbdd;animation:spark .8s ease-out both}
+.spark.heart{width:22px;height:22px;margin:-11px;border-radius:0;box-shadow:none;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Cpath d=%22M50 90C18 64 6 48 6 32A23 23 0 0 1 50 22 23 23 0 0 1 94 32c0 16-12 32-44 58z%22 fill=%22%23ff1f93%22 stroke=%22%23ffb3da%22 stroke-width=%224%22/%3E%3Cpath d=%22M20 32a11 11 0 0 1 12-12%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/svg%3E") center/contain no-repeat}
+@keyframes spark{to{translate:var(--dx) var(--dy);scale:0;opacity:.2}}
+@media(max-width:1000px){
+  html:not([data-colors=orange]) #floats{display:block}html:not([data-colors=orange]) #floats b:nth-child(4){display:none}
+  #floats b:nth-child(1){width:44px;left:16px;top:12px}#floats b:nth-child(3){width:38px;left:calc(50% - 90px);top:16px}html:not([data-colors=orange]) #floats b:nth-child(2){display:none}
+}
+@media(min-width:700px) and (max-width:1000px){#floats b:nth-child(1){width:74px;left:104px;top:6px}#floats b:nth-child(3){width:54px;left:44%;top:12px}html:not([data-colors=orange]) #floats b:nth-child(2){display:block;width:74px;right:215px;top:6px}}
+/* Le visage reste dégagé : le masque et la rose de droite s'effacent. */
+@media(min-width:1001px){[data-colors=orange] #home.photo #floats :is(i:nth-of-type(2),i:nth-of-type(4),.rose){display:none}}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

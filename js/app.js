@@ -7,6 +7,7 @@ import { ranking } from './ranking.js';
 import { Board, badge } from './board.js';
 import { setupPlay } from './play.js';
 import { setupGlass } from './glass.js';
+import { setupFloats } from './floats.js';
 import { loadPhoto, placePhoto, removePhoto, savePhoto, shrink } from './photo.js';
 import { setupTrain } from './train.js';
 
@@ -861,26 +862,33 @@ for (const id of ['arrows', 'motion']) {
 }
 document.body.classList.toggle('still', still());
 
+setupFloats($('home'), still);
+
 // Photo de fond de l'accueil
 let wallUrl = null, wallSize = null;
-const PLACE = { zoom: 1, x: 0, y: 0 };
-let place = { ...PLACE, ...store.get('place', {}) };
+// Version coquine : la photo est posée à droite et se fond dans le noir. Ailleurs, elle couvre la page.
+const pink = () => document.documentElement.dataset.colors === 'orange';
+const startPlace = () => pink() && innerWidth > 1000 ? { zoom: .7, x: 1, y: 0 } : { zoom: 1, x: 0, y: 0 };
+const placeKey = () => pink() ? 'placepink' : 'place';
+let place = startPlace();
 function movePhoto() {
   if (!wallSize) return;
   const p = placePhoto(wallSize.w, wallSize.h, document.documentElement.clientWidth, innerHeight, place), i = $('wall').firstElementChild, [t, r, b, l] = p.edges;
   Object.assign(i.style, { left: p.left + 'px', top: p.top + 'px', width: p.w + 'px', height: p.h + 'px' });
   // Un bord visible se fond dans le décor.
-  i.style.maskImage = `linear-gradient(90deg,#0000 0,#000 ${l ? 22 : 0}%,#000 ${r ? 78 : 100}%,#0000 100%),linear-gradient(#0000 0,#000 ${t ? 18 : 0}%,#000 ${b ? 82 : 100}%,#0000 100%)`;
+  i.style.maskImage = pink() ? 'radial-gradient(closest-side,#000 50%,#0000 100%)' : `linear-gradient(90deg,#0000 0,#000 ${l ? 22 : 0}%,#000 ${r ? 78 : 100}%,#0000 100%),linear-gradient(#0000 0,#000 ${t ? 18 : 0}%,#000 ${b ? 82 : 100}%,#0000 100%)`;
 }
-function showPlace() { $('pz').value = place.zoom * 100; $('px').value = Math.round(place.x * 100); $('py').value = Math.round(place.y * 100); movePhoto(); }
-function setPlace(p) { place = p; store.set('place', p); showPlace(); }
+function showPlace() {
+  place = { ...startPlace(), ...store.get(placeKey(), {}) };
+  $('pz').value = place.zoom * 100; $('px').value = Math.round(place.x * 100); $('py').value = Math.round(place.y * 100); movePhoto(); }
+function setPlace(p) { store.set(placeKey(), p); showPlace(); }
 for (const [id, k] of [['pz', 'zoom'], ['px', 'x'], ['py', 'y']]) $(id).oninput = e => setPlace({ ...place, [k]: e.target.value / 100 });
 const photoShown = () => $('home').classList.toggle('photo', Boolean(wallSize) && (!$('photopink').checked || document.documentElement.dataset.colors === 'orange'));
 const setPink = on => { $('photopink').checked = on; $('wall').classList.toggle('pinkonly', on); photoShown(); };
 setPink(store.get('photopink', false));
 $('photopink').onchange = e => { setPink(e.target.checked); store.set('photopink', e.target.checked); };
-$('photoreset').onclick = () => setPlace({ ...PLACE });
-addEventListener('resize', movePhoto);
+$('photoreset').onclick = () => setPlace({});
+addEventListener('resize', showPlace);
 // Pendant le réglage, la fenêtre s'efface pour laisser voir la photo.
 const peek = on => $('setdlg').classList.toggle('peek', on && page === 'home');
 $('phototune').addEventListener('pointerdown', e => { if (e.target.type === 'range') peek(true); });
@@ -908,7 +916,8 @@ $('photofile').onchange = async e => {
   let blob;
   $('photomsg').textContent = 'Préparation de la photo…';
   try { blob = await shrink(file); } catch { $('photomsg').textContent = 'Cette image ne peut pas être lue. Essayez une photo JPG ou PNG.'; return; }
-  setPlace({ ...PLACE }); await showPhoto(blob);
+  if (pink() && store.get('photopink', null) === null) { setPink(true); store.set('photopink', true); }
+  setPlace({}); await showPhoto(blob);
   try { await savePhoto(blob); $('photomsg').textContent = PHOTO_HINT; } catch { $('photomsg').textContent = 'La photo s’affiche, mais ce navigateur n’a pas pu l’enregistrer : elle disparaîtra à la fermeture.'; }
 };
 $('photodrop').onclick = async () => { showPhoto(null); $('photomsg').textContent = PHOTO_HINT; try { await removePhoto(); } catch { $('photomsg').textContent = 'La photo n’a pas pu être effacée de ce navigateur. Réessayez.'; } };
@@ -1123,7 +1132,7 @@ if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' 
 
 /* ---------- Démarrage ---------- */
 
-const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; photoShown(); };
+const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; photoShown(); showPlace(); };
 setColors(store.get('colors', 'marine'));
 $('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); train.setTheme(t); };
