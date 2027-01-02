@@ -24,7 +24,7 @@ const SAY = {
 };
 const SAY_PINK = {
   win: [['Très coquin ! 🍆', 'Tout le monde craque pour votre roi.'], ['Quel charme !', 'Champagne pour tout le monde.']],
-  loss: [['Cœur brisé !', 'Il vous doit un dernier verre.'], ['Râteau !', 'Votre roi rentre seul ce soir.']],
+  loss: [['Gros bouffon !', 'Votre roi s’est fait avoir comme un débutant.'], ['Gros bouffon !', 'Votre roi rentre seul ce soir.']],
   draw: [['C’est compliqué…', 'Deux rois, et aucun n’a conclu.']],
 };
 let now = null;
