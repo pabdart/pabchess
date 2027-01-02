@@ -632,12 +632,13 @@ body.still #floats i{animation:none}
 #wall{position:fixed;inset:0;overflow:hidden}#wall i{position:absolute;background:center/100% 100% no-repeat;mask-composite:intersect}#wall[hidden]{display:none}
 #wall::after{content:"";position:absolute;inset:0;background:rgb(var(--tint));opacity:var(--dim,45%)}
 [data-colors=orange] #wall::after{background:#14000b}
-#wall:not([hidden])~.aura{display:none}
-#home:has(#wall:not([hidden])) #bento article{background:linear-gradient(165deg,#ffffff24,#ffffff0d 50%,#ffffff17),rgba(var(--tint),.62);backdrop-filter:blur(14px) saturate(1.4)}
-#home:has(#wall:not([hidden])) :is(#homelead,#homeform label,#homemsg,#logo){text-shadow:0 1px 3px #000c,0 2px 18px #000a}
-#home:has(#wall:not([hidden])) #homeacts button:not(.gold){background:rgba(var(--tint),.62)}
+#home.photo .aura{display:none}
+#home.photo #bento article{background:linear-gradient(165deg,#ffffff24,#ffffff0d 50%,#ffffff17),rgba(var(--tint),.62);backdrop-filter:blur(14px) saturate(1.4)}
+#home.photo :is(#homelead,#homeform label,#homemsg,#logo){text-shadow:0 1px 3px #000c,0 2px 18px #000a}
+#home.photo #homeacts button:not(.gold){background:rgba(var(--tint),.62)}
 #photoset{border-bottom:1px solid var(--line);padding-bottom:10px}#photoset .set{border:0}#photoset .row{gap:8px}#photoset [hidden]{display:none}#photoset .hint{margin:0}#photoset [type=range]{width:50%;accent-color:var(--accent)}#phototune button{width:100%;margin:4px 0 8px}
 #setdlg{transition:opacity .2s}#setdlg.peek{opacity:.3}#setdlg.peek::backdrop{opacity:0}
 #home #logo span+span{text-shadow:none}
+html:not([data-colors=orange]) #wall.pinkonly{display:none}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -875,6 +875,10 @@ function movePhoto() {
 function showPlace() { $('pz').value = place.zoom * 100; $('px').value = Math.round(place.x * 100); $('py').value = Math.round(place.y * 100); movePhoto(); }
 function setPlace(p) { place = p; store.set('place', p); showPlace(); }
 for (const [id, k] of [['pz', 'zoom'], ['px', 'x'], ['py', 'y']]) $(id).oninput = e => setPlace({ ...place, [k]: e.target.value / 100 });
+const photoShown = () => $('home').classList.toggle('photo', Boolean(wallSize) && (!$('photopink').checked || document.documentElement.dataset.colors === 'orange'));
+const setPink = on => { $('photopink').checked = on; $('wall').classList.toggle('pinkonly', on); photoShown(); };
+setPink(store.get('photopink', false));
+$('photopink').onchange = e => { setPink(e.target.checked); store.set('photopink', e.target.checked); };
 $('photoreset').onclick = () => setPlace({ ...PLACE });
 addEventListener('resize', movePhoto);
 // Pendant le réglage, la fenêtre s'efface pour laisser voir la photo.
@@ -889,7 +893,7 @@ async function showPhoto(blob) {
   wallUrl = blob ? URL.createObjectURL(blob) : null;
   $('wall').firstElementChild.style.backgroundImage = blob ? `url(${wallUrl})` : '';
   $('wall').hidden = $('photodrop').hidden = $('phototune').hidden = !blob;
-  showPlace();
+  showPlace(); photoShown();
   $('photopick').textContent = blob ? 'Changer' : 'Choisir une photo';
 }
 const setDim = v => { $('dim').value = v; $('wall').style.setProperty('--dim', v + '%'); };
@@ -1119,7 +1123,7 @@ if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' 
 
 /* ---------- Démarrage ---------- */
 
-const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; };
+const setColors = c => { for (const r of $('colors').querySelectorAll('input')) r.checked = r.value === c; document.documentElement.dataset.colors = c; photoShown(); };
 setColors(store.get('colors', 'marine'));
 $('colors').onchange = e => { setColors(e.target.value); store.set('colors', e.target.value); };
 const setTheme = t => { $('theme').value = t; $('board').dataset.board = $('quiz').dataset.board = t; play.setTheme(t); train.setTheme(t); };
