@@ -505,7 +505,7 @@ body:has(#home:not([hidden])) #chip{background:linear-gradient(170deg,#ffffff38,
 #userinfo b,#userinfo small{display:block;overflow:hidden;text-overflow:ellipsis}#userinfo small{color:var(--soft)}
 #userinfo dl{grid-column:1/-1;display:flex;gap:6px;margin:0}#userinfo dl div{flex:1;padding:8px 4px;border-radius:14px;background:var(--fill);text-align:center}#userinfo dt{font-size:13px;color:var(--soft)}#userinfo dd{margin:0;font-weight:800}
 body:not(.still) #usermenu:popover-open{animation:bloom .5s var(--soft-spring);transform-origin:90% 0}
-@media(min-width:900px){body :is(#panel,:is(#mpanel,#tpanel)){padding-top:80px}body :is(#mpanel,#tpanel){padding-top:28px}:is(#mpanel,#tpanel) h1{min-height:48px}}
+@media(min-width:900px){body:has(#chip:not([hidden])) :is(#panel,:is(#mpanel,#tpanel)){padding-top:80px}body:has(#chip:not([hidden])) :is(#mpanel,#tpanel){padding-top:28px}:is(#mpanel,#tpanel) h1{min-height:48px}}
 @media(max-width:899px){body:has(#home[hidden]) #chip{display:none}}
 @media(max-width:1000px){body:has(#chip:not([hidden])) #homein{padding-top:84px}}
 /* Sans blanc : le bilan reprend le bleu clair de l'échiquier */
@@ -564,7 +564,7 @@ body:not(.still) .node.now span{animation:hop 1.600s ease-in-out infinite altern
   #chip,#usermenu{position:fixed}
   body:has(:is(main,#match,#tpanel):not([hidden])):not(:has(#tmap:not([hidden]))):has(#home[hidden]) #chip:hover{scale:none}
   @supports(animation-timeline:scroll()){
-    body:has(#home[hidden]):not(:has(#train:not([hidden]) #tmap:not([hidden]))) #brand::before{content:"";position:fixed;z-index:-1;top:0;right:0;width:44.4vw;height:86px;pointer-events:none;background:linear-gradient(var(--bg) 76%,transparent);opacity:0;animation:veil linear both;animation-timeline:scroll(root);animation-range:10px 90px}
+    body:has(#home[hidden]):not(:has(#train:not([hidden]) #tmap:not([hidden]))) #chip::before{content:"";position:fixed;z-index:-1;top:0;right:0;width:44.4vw;height:86px;pointer-events:none;background:linear-gradient(var(--bg) 76%,transparent);opacity:0;animation:veil linear both;animation-timeline:scroll(root);animation-range:10px 90px}
     @keyframes veil{to{opacity:1}}
   }
 }
@@ -652,24 +652,23 @@ html:not([data-colors=orange]) #wall.pinkonly{display:none}
 @media(min-width:700px) and (max-width:1000px){#floats b:nth-child(1){width:74px;left:104px;top:6px}#floats b:nth-child(3){width:54px;left:44%;top:12px}html:not([data-colors=orange]) #floats b:nth-child(2){display:block;width:74px;right:215px;top:6px}}
 /* Le visage reste dégagé : le masque et la rose de droite s'effacent. */
 @media(min-width:1001px){[data-colors=orange] #home.photo #floats :is(i:nth-of-type(2),i:nth-of-type(4),.rose){display:none}}
-/* ---------- Logo en haut à droite : retour à l'accueil ---------- */
-#brand{position:fixed;top:16px;right:20px;z-index:15;display:flex;align-items:center;min-height:48px;padding:0 16px;border:0;border-radius:26px;font-weight:900;font-size:21px;letter-spacing:-.02em;color:#fff;background:rgb(var(--tint));box-shadow:inset 0 0 0 1.500px #ffffff59,0 6px 20px #0003}
+/* ---------- Logo en haut à gauche : retour à l'accueil ---------- */
+#brand{position:fixed;top:12px;left:20px;z-index:15;display:flex;align-items:center;min-height:48px;padding:0 16px;border:0;border-radius:26px;font-weight:900;font-size:21px;letter-spacing:-.02em;color:#fff;background:rgb(var(--tint));box-shadow:inset 0 0 0 1.500px #ffffff59,0 6px 20px #0003}
 #brand:hover{background:rgb(var(--tint));box-shadow:inset 0 0 0 2px #fff,0 6px 20px #0005}
 #brand span+span{color:#f0b62a}[data-colors=marine] #brand span+span{color:#adbbdd}
 [data-colors=orange] #brand{background:#000;box-shadow:inset 0 0 0 1.500px #ffd3ea,0 0 14px #ff1f93a0}[data-colors=orange] #brand span+span{margin-left:3px;padding:2px 6px 3px;border-radius:7px;background:#ffa31a;color:#000}
-#chip{z-index:16;transition:right .5s var(--soft-spring),scale .3s}body:has(#home[hidden]) #chip{right:172px}[data-colors=orange] body:has(#home[hidden]) #chip{right:186px}
+@media(min-width:900px){#top,#mtop{padding-left:78px}}
 /* Absent de l'accueil ; ailleurs, le grand logo semble rétrécir jusque dans le coin. */
-#brand{transform-origin:100% 0;transition:scale .7s var(--soft-spring),translate .7s var(--soft-spring),opacity .3s}
-body:has(#home:not([hidden])) #brand{visibility:hidden;opacity:0;scale:3.2;translate:-26vw 50px;transition:none}
+#brand{transform-origin:0 0;transition:scale .7s var(--soft-spring),translate .7s var(--soft-spring),opacity .3s}
+body:has(#home:not([hidden])) #brand{visibility:hidden;opacity:0;scale:3.2;translate:26vw 50px;transition:none}
 body.still #brand{transition:none}
-@media(min-width:900px) and (max-width:1150px){body :is(#mpanel,#tpanel){padding-top:84px}#chip span{max-width:90px}}
 @media(max-width:899px){
-  #brand{position:absolute;top:12px;right:14px;min-height:44px;font-size:18px;padding-inline:13px}
-  body:has(#home:not([hidden])) #brand{scale:2;translate:-10vw 40px}
+  #brand{position:absolute;top:12px;left:14px;min-height:44px;font-size:18px;padding-inline:13px}
+  body:has(#home:not([hidden])) #brand{scale:2;translate:10vw 40px}
   body :is(#stage,#mstage,#tstage){padding-top:62px}
-  body:has(#train:not([hidden]) #tmap:not([hidden])) #brand{position:fixed;right:24px}
+  body:has(#train:not([hidden]) #tmap:not([hidden])) #brand{position:fixed;left:24px}
   #tmap header{padding-top:62px!important;padding-right:14px!important}
-  body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){top:10px;right:146px}[data-colors=orange] body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){right:160px}
+  body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){top:10px}
 }
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
