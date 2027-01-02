@@ -506,7 +506,7 @@ function pgnError(err) {
     : /^Aucun coup/.test(err.message) ? err.message : 'Seules les parties d’échecs classiques sont prises en charge.';
   return `Ce PGN n’est pas lisible. ${why}`;
 }
-// Pas d'analyse pendant une partie contre un ami.
+// Pas d'analyse pendant une partie contre une autre personne.
 function fairPlay() {
   if (!play?.versusFriend()) return false;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -1042,11 +1042,12 @@ function renderMe() {
   $('mecard').hidden = !rows.length;
   $('me').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const on = play?.active();
-  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Contre l’ordinateur, contre un ami, ou seul en déplaçant les deux camps.';
-  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
+  $('playtext').textContent = on ? (play.myTurn() ? 'Votre partie vous attend : c’est à vous de jouer.' : 'Votre partie est en cours.') : 'Contre l’ordinateur, des joueurs du monde entier, un ami, ou seul en déplaçant les deux camps.';
+  $('homebot').textContent = on ? 'Reprendre la partie' : 'Contre l’ordinateur'; $('homeworld').hidden = $('homefriend').hidden = $('homesolo').hidden = Boolean(on);
 }
 $('homebot').onclick = () => { if (!play.active()) $('toai').onclick(); showPlay(); };
 $('homesolo').onclick = () => play.startSolo();
+$('homeworld').onclick = () => { $('toworld').onclick(); showPlay(); };
 $('homefriend').onclick = () => { $('tofriend').onclick(); showPlay(); };
 
 // Compte lié, en haut à droite : photo, pseudo et classement principal.
@@ -1140,7 +1141,7 @@ play = setupPlay({
   changed: () => $('tabs').querySelector('[data-act=play]').classList.toggle('dot', Boolean(play?.myTurn()) && page !== 'play'),
 });
 renderSide(); renderChip();
-if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' }); } else if (!wanted) showHome();
+if (play.returned) showPlay(); else if (play.invited()) { showPlay(); $('invited').scrollIntoView({ block: 'center' }); } else if (!wanted) showHome();
 
 /* ---------- Démarrage ---------- */
 

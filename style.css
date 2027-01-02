@@ -672,5 +672,12 @@ body.still #brand{transition:none}
   body:has(#train:not([hidden]) #tmap:not([hidden])) #chip:not([hidden]){top:10px}
 }
 @media(max-width:699px){body:has(#train:not([hidden]) #tmap:not([hidden])) #brand{left:34px}}
+/* ---------- Contre le monde entier ---------- */
+#wlogin,#wseek{display:grid;gap:12px;padding:20px;border-radius:24px;background:var(--fill)}#wlogin[hidden],#wseek[hidden]{display:none}#wlogin :is(h2,p),#wseek p{margin:0}#wlogin a{text-align:center;font-weight:600;color:var(--accent);padding:10px}
+#wwait{font-size:21px;font-weight:800}#wmsg{font-weight:600}#wform button{width:100%;margin-top:12px}
+#wpoints{display:flex;gap:10px;margin:0 0 10px}#wpoints div{flex:1;padding:14px;border-radius:20px;background:var(--fill);text-align:center}#wpoints dt{font-size:14px;font-weight:600}#wpoints dd{margin:0;font-size:32px;font-weight:900;line-height:1.2}#wpoints small{color:var(--soft)}
+#waccount{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#waccount button{margin-left:auto}#wrank td:first-child,#wrank th:nth-child(2){text-align:left}#wrank .me{background:var(--fill)}#wrank th:nth-child(2){overflow-wrap:anywhere}
+.player small{font-size:14px;opacity:.8;margin-left:6px}
+@media(max-width:480px){#versus button{font-size:15px;padding:0 2px}}
 @media(prefers-reduced-transparency:reduce){html body :is(#side,#side.open,#tabs,#find,#results,#offer,#chip){background:rgb(var(--tint))!important;backdrop-filter:none!important}dialog{background:var(--bg);backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

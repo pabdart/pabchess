@@ -65,3 +65,7 @@ Code sous GPLv3 (voir `LICENSE`), à cause de Stockfish.js. chess.js : BSD-2. Pi
 ## Photo de fond
 
 `js/photo.js` : la photo choisie dans les réglages est réduite à 1920 pixels et gardée dans IndexedDB, jamais envoyée.
+
+## Contre le monde entier
+
+`js/lichess.js` utilise l'API « Board » de Lichess (connexion OAuth avec PKCE, permission `board:play`). Le jeton reste dans le navigateur. Cadences rapides et longues seulement, et aucune analyse pendant la partie : ce sont les règles de Lichess. Pour essayer sans Lichess, `cr.lihost` dans le stockage local remplace son adresse.

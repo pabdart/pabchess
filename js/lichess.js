@@ -1,0 +1,131 @@
+// Lichess : connexion au compte, recherche d'un adversaire et suivi d'une partie, avec l'API « Board ».
+// https://lichess.org/api : réservée aux humains, sans aucune aide pendant la partie, cadences rapides et longues seulement.
+const CLIENT = 'pabchess', SCOPE = 'board:play';
+// Cadences acceptées pour une partie contre un inconnu : « minutes+secondes ajoutées ».
+export const PACES = { '10+0': '10 min', '10+5': '10 min + 5 s', '15+10': '15 min + 10 s', '30+0': '30 min', '30+20': '30 min + 20 s' };
+const ENDS = {
+  mate: 'mate', resign: 'resign', stalemate: 'stalemate', timeout: 'left', outoftime: 'time', noStart: 'nostart',
+  cheat: 'cheat', insufficientMaterialClaim: 'material', draw: 'agreed', unknownFinish: 'other', variantEnd: 'other',
+};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// Lichess note parfois le roque « roi vers tour » (e1h1) : on revient à e1g1. pieceAt : case → { type, color }.
+export function plainMove(uci, pieceAt) {
+  const from = uci.slice(0, 2), to = uci.slice(2, 4), king = pieceAt(from), rook = pieceAt(to);
+  return king?.type === 'k' && rook?.type === 'r' && rook.color === king.color ? from + (to[0] > from[0] ? 'g' : 'c') + from[1] : uci;
+}
+// Fin de partie annoncée par Lichess : null tant qu'elle continue, { aborted } si elle est annulée, sinon { r, reason }.
+export function ending(state) {
+  if (['created', 'started'].includes(state.status)) return null;
+  if (state.status === 'aborted') return { aborted: true };
+  const r = { white: 'w', black: 'b' }[state.winner] ?? 'd';
+  return { r, reason: r !== 'd' && state.status === 'draw' ? 'other' : ENDS[state.status] ?? 'other' };
+}
+// Lit un flux « un objet JSON par ligne » ; les lignes vides servent à garder la liaison ouverte.
+export async function readLines(body, each) {
+  const reader = body.getReader(), text = new TextDecoder();
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? text.decode() + '\n' : text.decode(value, { stream: true });
+    const lines = rest.split('\n');
+    rest = lines.pop();
+    for (const l of lines) if (l.trim()) each(JSON.parse(l));
+    if (done) return;
+  }
+}
+
+const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const secret = () => b64(crypto.getRandomValues(new Uint8Array(32)));
+export const challengeOf = async verifier => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+
+export class LichessError extends Error { constructor(message, status) { super(message); this.status = status; } }
+
+export class Lichess {
+  constructor(store, host = 'https://lichess.org') { this.store = store; this.host = host; this.me = store.get('lichess', null); }
+  get on() { return Boolean(this.me?.token); }
+
+  async call(path, { method = 'GET', form, signal } = {}) {
+    let r;
+    try {
+      r = await fetch(this.host + path, { method, signal, headers: this.on ? { Authorization: `Bearer ${this.me.token}` } : {}, body: form && new URLSearchParams(form) });
+    } catch (err) { if (err.name === 'AbortError') throw err; throw new LichessError('Lichess ne répond pas. Vérifiez votre connexion internet.', 0); }
+    if (r.ok) return r;
+    if (r.status === 401) { this.forget(); throw new LichessError('Votre connexion à Lichess a expiré. Reconnectez-vous.', 401); }
+    if (r.status === 429) throw new LichessError('Trop de demandes envoyées à Lichess. Attendez une minute, puis réessayez.', 429);
+    const why = await r.json().then(d => typeof d.error === 'string' ? d.error : '', () => '');
+    throw new LichessError(`Lichess a refusé la demande${why ? ` : ${why}` : ''}.`, r.status);
+  }
+
+  /* ---------- Compte ---------- */
+
+  // Sur le site, la page part chez Lichess puis revient : voir back(). Dans l'extension, Chrome ouvre une fenêtre.
+  async login() {
+    const verifier = secret(), state = secret(), ext = globalThis.chrome?.identity;
+    const redirect = ext ? ext.getRedirectURL() : location.origin + location.pathname;
+    const url = `${this.host}/oauth?${new URLSearchParams({ response_type: 'code', client_id: CLIENT, redirect_uri: redirect, code_challenge_method: 'S256', code_challenge: await challengeOf(verifier), scope: SCOPE, state })}`;
+    if (!ext) { sessionStorage.setItem('lichess', JSON.stringify({ verifier, state, redirect })); location.assign(url); return false; }
+    let back;
+    try { back = await ext.launchWebAuthFlow({ url, interactive: true }); } catch { throw new LichessError('Connexion à Lichess annulée.', 0); }
+    await this.trade(new URL(back).searchParams, { verifier, state, redirect });
+    return true;
+  }
+  // Retour de Lichess sur le site. Rend false si la page n'a pas été ouverte par ce retour.
+  async back() {
+    const q = new URLSearchParams(location.search), asked = JSON.parse(sessionStorage.getItem('lichess') || 'null');
+    if (!asked || !q.has('state') || !(q.has('code') || q.has('error'))) return false;
+    sessionStorage.removeItem('lichess');
+    history.replaceState(null, '', location.pathname + location.hash);
+    await this.trade(q, asked);
+    return true;
+  }
+  async trade(q, { verifier, state, redirect }) {
+    if (q.get('state') !== state) throw new LichessError('La connexion à Lichess n’a pas pu être vérifiée. Réessayez.', 0);
+    if (!q.get('code')) throw new LichessError('Connexion à Lichess annulée.', 0);
+    this.me = null;
+    const r = await (await this.call('/api/token', { method: 'POST', form: { grant_type: 'authorization_code', code: q.get('code'), code_verifier: verifier, redirect_uri: redirect, client_id: CLIENT } })).json();
+    this.me = { token: r.access_token };
+    await this.refresh();
+  }
+  // Nom et points de chaque cadence.
+  async refresh() {
+    const a = await (await this.call('/api/account')).json(), perf = p => p?.games ? { elo: p.rating, games: p.games, sure: !p.prov } : null;
+    this.me = { ...this.me, id: a.id, name: a.username, rapid: perf(a.perfs?.rapid), classical: perf(a.perfs?.classical) };
+    this.store.set('lichess', this.me);
+  }
+  // Part des joueurs de Lichess moins bien classés, ou null si le classement n'est pas encore sûr.
+  async percentile(speed) { const d = await (await this.call(`/api/user/${encodeURIComponent(this.me.id)}/perf/${speed}`)).json(); return Number.isFinite(d.percentile) && !d.perf?.glicko?.provisional ? d.percentile : null; }
+  forget() { this.me = null; this.store.set('lichess', null); }
+  async logout() { try { await this.call('/api/token', { method: 'DELETE' }); } finally { this.forget(); } }
+
+  /* ---------- Parties ---------- */
+
+  // Cherche un adversaire jusqu'à en trouver un ; rend l'identifiant de la partie. signal arrête la recherche.
+  async seek({ pace, rated }, signal) {
+    const [time, increment] = pace.split('+'), stop = new AbortController(), quit = () => stop.abort();
+    signal.addEventListener('abort', quit);
+    try {
+      // Le flux d'événements s'ouvre avant la demande, pour ne pas manquer le début de la partie.
+      const events = await this.call('/api/stream/event', { signal: stop.signal });
+      let found, failed;
+      const game = new Promise((resolve, reject) => { found = resolve; failed = reject; });
+      game.catch(() => {});
+      readLines(events.body, e => {
+        const g = e.game;
+        if (e.type === 'gameStart' && g.compat?.board !== false && g.speed !== 'correspondence' && (g.variant?.key ?? 'standard') === 'standard') found(g.gameId);
+      }).then(() => failed(new LichessError('La liaison avec Lichess a été coupée. Relancez la recherche.', 0)), failed);
+      const ask = async () => {
+        while (!stop.signal.aborted) {
+          const r = await this.call('/api/board/seek', { method: 'POST', form: { time, increment, rated }, signal: stop.signal });
+          await readLines(r.body, () => {});
+          // La demande se ferme quand elle est acceptée, ou quand elle expire : dans ce cas on la renouvelle.
+          await wait(4000);
+        }
+      };
+      return await Promise.race([game, ask().then(() => game)]);
+    } finally { signal.removeEventListener('abort', quit); stop.abort(); }
+  }
+  // Suit une partie ; on(événement) reçoit gameFull, gameState et opponentGone.
+  async follow(id, on, signal) { await readLines((await this.call(`/api/board/game/stream/${id}`, { signal })).body, on); }
+  async act(id, what) { await this.call(`/api/board/game/${id}/${what}`, { method: 'POST' }); }
+}

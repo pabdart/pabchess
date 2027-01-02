@@ -7,6 +7,7 @@ import { BOTS, botMove, stopBot } from './engine.js';
 import { Net, cleanCode, isCode, newCode, send, showCode } from './net.js';
 import { mergeResults, ranking, versus } from './ranking.js';
 import { sanFr } from './analysis.js';
+import { Lichess, PACES, ending, plainMove } from './lichess.js';
 
 const $ = id => document.getElementById(id);
 const other = c => c === 'w' ? 'b' : 'w';
@@ -15,6 +16,7 @@ const parseTime = s => { const [base, inc] = s.split('+').map(Number); return ba
 const REASON = {
   mate: 'par échec et mat', resign: 'par abandon', time: 'au temps', stalemate: 'par pat', repetition: 'par répétition',
   material: 'par manque de matériel', fifty: 'par la règle des 50 coups', agreed: 'par accord',
+  left: 'car un joueur a quitté la partie', nostart: 'car un joueur n’a pas commencé', cheat: 'sur décision de Lichess', other: 'sur décision de Lichess',
 };
 
 // ctx : { store, esc, online, still, showPage, analyse, changed }
@@ -30,14 +32,16 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const results = () => store.get('results', []);
   const friends = () => store.get('friends', []);
   const active = () => Boolean(M && !M.result);
-  const solo = () => M?.kind === 'solo';
+  const solo = () => M?.kind === 'solo', world = () => M?.kind === 'lichess';
+  const li = new Lichess(store, store.get('lihost', undefined));
+  const meName = () => world() ? li.me?.name ?? myName() : myName();
   const mayMove = () => active() && (solo() || M.chess.turn() === M.me);
 
   /* ---------- Partie ---------- */
 
   const chessOf = moves => { const c = new Chess(); for (const m of moves) c.move(m); return c; };
   function begin(m) {
-    stopBot(); if (m.kind === 'friend') dropInvite();
+    stopBot(); stopSeek(); if (m.kind !== 'lichess') unfollow(); if (m.kind === 'friend') dropInvite();
     M = { moves: [], result: null, at: Date.now(), ...m };
     M.chess = chessOf(M.moves);
     if (M.conn) M.conn.match = M.id;
@@ -48,7 +52,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     save(); showPage('play'); render(); scrollTo(0, 0);
     if (!M.result) think();
   }
-  const save = () => store.set('live', active() ? { ...M, chess: undefined, conn: undefined, tick: undefined } : null);
+  const save = () => store.set('live', active() ? { ...M, gone: undefined, goneTimer: undefined, sending: undefined, hurry: undefined, chess: undefined, conn: undefined, tick: undefined } : null);
 
   function apply(uci) {
     const turn = M.chess.turn();
@@ -66,6 +70,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   }
   function after() {
     const c = M.chess;
+    // Chez Lichess, c'est le serveur qui annonce la fin.
+    if (world()) { save(); render(); return; }
     if (c.isCheckmate()) finish(other(c.turn()), 'mate');
     else if (c.isStalemate()) finish('d', 'stalemate');
     else if (c.isInsufficientMaterial()) finish('d', 'material');
@@ -76,10 +82,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   function playMine(uci) {
     if (!mayMove()) return;
     runClock();
-    if (M.clocks && M.clocks[M.me] <= 0) return tick();
+    if (M.clocks && M.clocks[M.me] <= 0 && !world()) return tick();
     const n = M.moves.length;
     if (!apply(uci)) return render();
-    send(M.conn, { t: 'move', id: M.id, n, uci, ms: M.clocks?.[M.me] });
+    if (world()) sendMove(uci); else send(M.conn, { t: 'move', id: M.id, n, uci, ms: M.clocks?.[M.me] });
     after(); think();
   }
   async function think() {
@@ -100,6 +106,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (!active() || !M.clocks) return;
     runClock();
     const c = M.chess.turn(), left = M.clocks[c];
+    if (world()) return renderPlayers();
     // L'adversaire tient sa propre pendule : on lui laisse 5 s pour annoncer sa chute ou son coup.
     if (left <= (c === M.me ? 0 : -5000)) {
       if (c === M.me) send(M.conn, { t: 'flag', id: M.id });
@@ -109,9 +116,10 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   setInterval(tick, 200);
 
   function pgn() {
-    const c = chessOf(M.moves), d = new Date(M.at), names = solo() ? { w: 'Blancs', b: 'Noirs' } : { [M.me]: myName(), [other(M.me)]: M.opp.name };
-    const h = { Event: 'Partie PabChess', Site: 'PabChess', Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+    const c = chessOf(M.moves), d = new Date(M.at), names = solo() ? { w: 'Blancs', b: 'Noirs' } : { [M.me]: meName(), [other(M.me)]: M.opp.name };
+    const h = { Event: world() ? 'Partie Lichess' : 'Partie PabChess', Site: world() ? `https://lichess.org/${M.id}` : 'PabChess', Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
       White: names.w, Black: names.b, Result: { w: '1-0', b: '0-1', d: '1/2-1/2' }[M.result?.r] ?? '*' };
+    if (world() && M.opp.elo && M.elo) Object.assign(h, { WhiteElo: String(M.me === 'w' ? M.elo : M.opp.elo), BlackElo: String(M.me === 'w' ? M.opp.elo : M.elo) });
     for (const k in h) c.setHeader(k, h[k].replace(/["\\]/g, ''));
     return c.pgn();
   }
@@ -122,14 +130,129 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (solo()) M.pgn = pgn();
     else if (M.moves.length > 1) {
       M.pgn = pgn();
-      const me = { p: pid, n: myName() }, opp = { p: M.opp.pid, n: M.opp.name };
+      const me = { p: pid, n: meName() }, opp = { p: M.opp.pid, n: world() ? 'Joueurs Lichess' : M.opp.name };
       const g = { id: M.id, at: M.at, w: M.me === 'w' ? me : opp, b: M.me === 'w' ? opp : me, r };
-      store.set(M.kind === 'ai' ? 'botresults' : 'results', [...store.get(M.kind === 'ai' ? 'botresults' : 'results', []).filter(x => x.id !== M.id), g].slice(-2000));
+      if (world()) Object.assign(g, { met: M.opp.name, elo: M.opp.elo, speed: M.speed });
+      const key = { ai: 'botresults', lichess: 'liresults' }[M.kind] ?? 'results';
+      store.set(key, [...store.get(key, []).filter(x => x.id !== M.id), g].slice(-2000));
       store.set('matches', [{ id: M.id, at: M.at, pgn: M.pgn, opp: M.opp.name, me: M.me, r }, ...store.get('matches', []).filter(x => x.id !== M.id)].slice(0, 60));
     }
     if (!solo() && r === M.me) rainHearts();
     save(); render();
   }
+
+  /* ---------- Parties contre le monde entier, avec Lichess ---------- */
+
+  let seeking = null;  // recherche en cours : { stop, at }
+  let following = null; // partie suivie : { id, stop }
+  let sayWorld = '';
+  const worldNote = t => { sayWorld = t; renderWorld(); };
+  function stopSeek() { seeking?.stop.abort(); seeking = null; renderWorld(); }
+  function unfollow() { following?.stop.abort(); following = null; }
+  async function seek() {
+    note('');
+    if (active() && !solo()) return note('Terminez d’abord votre partie en cours.');
+    if (seeking || !li.on) return;
+    const s = seeking = { stop: new AbortController(), at: Date.now() };
+    opponent = 'world'; sayWorld = '';
+    store.set('lipace', $('wpace').value); store.set('lirated', $('wrated').checked);
+    renderLobby();
+    try {
+      const id = await li.seek({ pace: $('wpace').value, rated: $('wrated').checked }, s.stop.signal);
+      if (seeking !== s) return;
+      seeking = null; follow(id);
+    } catch (err) {
+      if (seeking !== s) return;
+      seeking = null; worldNote(err.message); renderLobby();
+    }
+  }
+  // Suit la partie jusqu'à sa fin, en rouvrant la liaison si elle est coupée.
+  async function follow(id) {
+    unfollow();
+    const f = following = { id, stop: new AbortController() };
+    while (following === f) {
+      try { await li.follow(id, e => { if (following === f) hear(id, e); }, f.stop.signal); } catch (err) {
+        if (following !== f) return;
+        if (err.status === 401 || err.status === 404) { unfollow(); if (world() && active()) { M = null; save(); } worldNote(err.status === 404 ? 'Cette partie n’existe plus chez Lichess.' : err.message); render(); return; }
+      }
+      if (following !== f || (world() && M.id === id && M.result)) return;
+      if (world() && M.id === id) { M.lost = true; render(); }
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  }
+  function hear(id, e) {
+    if (e.type === 'gameFull') {
+      const me = e.white?.id === li.me?.id ? 'w' : 'b', o = me === 'w' ? e.black : e.white, mine = me === 'w' ? e.white : e.black;
+      if (!world() || M.id !== id) begin({
+        id, kind: 'lichess', me, at: e.createdAt, speed: e.speed, rated: e.rated, elo: mine?.rating,
+        opp: { pid: 'lichess', name: `${o?.title ? o.title + ' ' : ''}${o?.name ?? 'Anonyme'}`, elo: o?.rating }, time: e.clock ? { base: e.clock.initial, inc: e.clock.increment } : null,
+      });
+      M.lost = false; M.sending = false;
+      adopt(e.state);
+    } else if (!world() || M.id !== id || !active()) return;
+    else if (e.type === 'gameState') adopt(e);
+    else if (e.type === 'opponentGone') { M.gone = e.gone && Number.isFinite(e.claimWinInSeconds) ? Date.now() + e.claimWinInSeconds * 1000 : null; clearTimeout(M.goneTimer); if (M.gone) M.goneTimer = setTimeout(render, M.gone - Date.now() + 100); render(); }
+  }
+  // Aligne l'échiquier et les pendules sur l'état donné par Lichess, qui fait foi.
+  function adopt(state) {
+    const c = new Chess(), moves = [];
+    for (const raw of state.moves.split(' ').filter(Boolean)) { const uci = plainMove(raw, sq => c.get(sq)); c.move(uci); moves.push(uci); }
+    // Mon coup vient de partir : un état plus ancien ne doit pas l'effacer.
+    const early = M.sending && moves.length === M.moves.length - 1 && moves.every((m, i) => m === M.moves[i]);
+    if (!early) {
+      if (moves.length !== M.moves.length || moves.some((m, i) => m !== M.moves[i])) { M.moves = moves; M.chess = c; M.sure = false; M.gone = null; }
+      if (M.time) M.clocks = { w: state.wtime, b: state.btime };
+      M.tick = Date.now();
+    }
+    M.drawFrom = state.wdraw ? 'w' : state.bdraw ? 'b' : null;
+    M.hurry = state.expiration ? Date.now() + state.expiration.millisToMove - state.expiration.idleMillis : null;
+    const end = ending(state);
+    if (!end) { save(); render(); return; }
+    unfollow();
+    if (end.aborted) { M = null; save(); opponent = 'world'; worldNote('La partie a été annulée avant de commencer.'); render(); return; }
+    if (end.reason === 'agreed') end.reason = c.isThreefoldRepetition() ? 'repetition' : c.isDrawByFiftyMoves() ? 'fifty' : c.isInsufficientMaterial() ? 'material' : 'agreed';
+    opponent = 'world';
+    finish(end.r, end.reason); points();
+  }
+  async function sendMove(uci) {
+    const id = M.id;
+    M.sending = true;
+    try { await li.act(id, `move/${uci}`); } catch (err) { if (world() && M.id === id && active()) { note(err.message); follow(id); } } finally { if (M?.id === id) M.sending = false; }
+  }
+  async function tell(what) { try { await li.act(M.id, what); } catch (err) { note(err.message); } }
+  // Relit mes points chez Lichess ; après une partie, ils changent au bout d'un instant.
+  async function points(pause = 2500) {
+    const last = world() && M.result ? M.id : null;
+    await new Promise(r => setTimeout(r, pause));
+    if (!li.on) return;
+    try {
+      await li.refresh();
+      if (last) store.set('liresults', store.get('liresults', []).map(g => g.id === last && li.me[g.speed] ? { ...g, mine: li.me[g.speed].elo } : g));
+      const best = ['rapid', 'classical'].filter(k => li.me[k]).sort((a, b) => li.me[b].games - li.me[a].games)[0];
+      if (best) { li.me.better = { speed: best, percent: await li.percentile(best) }; store.set('lichess', li.me); }
+    } catch (err) { if (!li.on) sayWorld = err.message; }
+    renderWorld();
+  }
+  function renderWorld() {
+    const box = $('worldbox'), me = li.me;
+    box.hidden = opponent !== 'world';
+    $('woffline').hidden = !online; $('wlogin').hidden = online || li.on; $('wready').hidden = online || !li.on;
+    $('wmsg').textContent = sayWorld; $('wmsg').hidden = !sayWorld;
+    $('wform').hidden = Boolean(seeking); $('wseek').hidden = !seeking;
+    if (!li.on) return;
+    $('wname').textContent = me.name;
+    const SPEED = { rapid: 'Rapide', classical: 'Longue' }, cards = ['rapid', 'classical'].map(k => `<div><dt>${SPEED[k]}</dt><dd>${me[k] ? `${me[k].elo}${me[k].sure ? '' : ' ?'}` : '–'}</dd><small>${me[k] ? `${me[k].games} partie${me[k].games > 1 ? 's' : ''}` : 'pas encore jouée'}</small></div>`);
+    $('wpoints').innerHTML = cards.join('');
+    const b = me.better, log = store.get('liresults', []).filter(g => g.elo), last = log.at(-1);
+    $('wbetter').textContent = b?.percent != null ? `Mieux classé que ${Math.round(b.percent)} % des joueurs de Lichess en partie ${b.speed === 'rapid' ? 'rapide' : 'longue'}.`
+      : me.rapid || me.classical ? 'Le « ? » veut dire que votre niveau n’est pas encore sûr : il se précise en jouant.' : 'Jouez une partie classée pour obtenir vos points.';
+    // Classement : moi et les joueurs rencontrés dans la cadence de ma dernière partie, avec leurs derniers points connus.
+    const speed = last?.speed, met = new Map(log.filter(g => g.speed === speed).map(g => [g.met, { n: g.met, elo: g.elo }]));
+    const list = [...met.values(), ...(me[speed] ? [{ n: me.name, elo: me[speed].elo, me: true }] : [])].sort((x, y) => y.elo - x.elo), at = list.findIndex(x => x.me);
+    $('wrankbox').hidden = !met.size;
+    $('wrank').innerHTML = table(['', 'Joueur', 'Points'], list.map((p, i) => [p, i]).filter(([, i]) => i < 10 || i === at).map(([p, i]) => `<tr${p.me ? ' class="me"' : ''}><td><span class="medal m${i + 1}">${i + 1}</span></td><th>${esc(p.n)}</th><td><b>${p.elo}</b></td></tr>`));
+  }
+  setInterval(() => { if (seeking) { const s = Math.floor((Date.now() - seeking.at) / 1000); $('wwait').textContent = `Recherche d’un adversaire… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 500);
 
   /* ---------- Liaison avec l'adversaire ---------- */
 
@@ -335,9 +458,9 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   function renderPlayers() {
     const row = c => {
-      const name = solo() ? (c === 'w' ? 'Blancs' : 'Noirs') : M ? (c === M.me ? myName() : M.opp.name) : c === 'w' ? myName() : 'Adversaire';
+      const name = solo() ? (c === 'w' ? 'Blancs' : 'Noirs') : M ? (c === M.me ? meName() : M.opp.name) : c === 'w' ? myName() : 'Adversaire';
       const on = active() && M.chess.turn() === c;
-      return `<span class="chip ${c}"></span><b>${esc(name)}</b>${M?.clocks ? `<time class="${on ? 'on' : ''}${M.clocks[c] < 20000 ? ' low' : ''}">${clock(M.clocks[c])}</time>` : on ? '<time class="on">Au trait</time>' : ''}`;
+      return `<span class="chip ${c}"></span><b>${esc(name)}</b>${world() && (c === M.me ? M.elo : M.opp.elo) ? `<small>${c === M.me ? M.elo : M.opp.elo}</small>` : ''}${M?.clocks ? `<time class="${on ? 'on' : ''}${M.clocks[c] < 20000 ? ' low' : ''}">${clock(M.clocks[c])}</time>` : on ? '<time class="on">Au trait</time>' : ''}`;
     };
     const c = board.flipped ? 'w' : 'b';
     for (const [id, x] of [['mtop', c], ['mbottom', other(c)]]) { const h = row(x); if ($(id).dataset.h !== h) $(id).innerHTML = $(id).dataset.h = h; }
@@ -351,16 +474,16 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     if (M) {
       const mine = c.turn() === M.me, r = M.result;
       $('mstate').textContent = r ? (r.r === 'd' ? 'Partie nulle' : r.r === M.me ? 'Vous avez gagné !' : 'Vous avez perdu')
-        : M.lost ? 'Adversaire déconnecté' : mine ? 'À vous de jouer' : `${M.opp.name} réfléchit…`;
+        : M.lost ? (world() ? 'Connexion coupée' : 'Adversaire déconnecté') : mine ? 'À vous de jouer' : `${M.opp.name} réfléchit…`;
       $('mtext').textContent = r ? REASON[r.reason][0].toUpperCase() + REASON[r.reason].slice(1) + '.'
         : M.lost ? 'Reconnexion en cours. La partie reprendra toute seule.'
-        : M.drawFrom === other(M.me) ? `${M.opp.name} propose la nulle.` : M.drawFrom ? 'Nulle proposée.' : c.isCheck() ? 'Échec !' : '';
+        : M.drawFrom === other(M.me) ? `${M.opp.name} propose la nulle.` : M.drawFrom ? 'Nulle proposée.' : c.isCheck() ? 'Échec !' : M.gone ? `${M.opp.name} a quitté la partie.` : world() && M.hurry && mine && M.moves.length < 2 ? 'Jouez vite votre premier coup, sinon la partie sera annulée.' : '';
       $('mcard').className = r ? (r.r === 'd' ? 'draw' : r.r === M.me ? 'win' : 'loss') : '';
-      $('mbuttons').innerHTML = r ? (M.pgn ? btn('analyse', 'Analyser la partie', 'primary') : '') + btn('again', 'Revanche') + btn('leave', 'Nouvelle partie')
+      $('mbuttons').innerHTML = r ? (M.pgn ? btn('analyse', 'Analyser la partie', 'primary') : '') + btn('again', world() ? 'Autre adversaire' : 'Revanche') + btn('leave', 'Nouvelle partie')
         : M.drawFrom === other(M.me) ? btn('drawyes', 'Accepter la nulle', 'primary') + btn('drawno', 'Refuser')
         : (M.sure ? btn('resign', 'Confirmer l’abandon', 'primary') + btn('unsure', 'Continuer') : btn('sure', M.moves.length < 2 ? 'Annuler la partie' : 'Abandonner'))
-          + (M.kind === 'friend' && !M.lost && !M.drawFrom && M.moves.length > 1 ? btn('draw', 'Proposer la nulle') : '')
-          + (M.lost ? btn('drop', 'Quitter sans résultat') : '');
+          + (M.gone && Date.now() >= M.gone ? btn('claim', 'Réclamer la victoire', 'primary') : '') + (['friend', 'lichess'].includes(M.kind) && !M.lost && !M.drawFrom && M.moves.length > 1 ? btn('draw', 'Proposer la nulle') : '')
+          + (M.lost && !world() ? btn('drop', 'Quitter sans résultat') : '');
       if (solo()) {
         $('mstate').textContent = !r ? `Aux ${c.turn() === 'w' ? 'Blancs' : 'Noirs'} de jouer` : r.r === 'd' ? 'Partie nulle' : `Les ${r.r === 'w' ? 'Blancs' : 'Noirs'} gagnent !`;
         $('mcard').className = r ? (r.r === 'd' ? 'draw' : 'win') : '';
@@ -374,7 +497,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   }
   function renderLobby() {
     $('lobby').hidden = active();
-    $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend'); $('tosolo').setAttribute('aria-pressed', opponent === 'solo'); $('solobox').hidden = opponent !== 'solo';
+    $('toai').setAttribute('aria-pressed', opponent === 'ai'); $('tofriend').setAttribute('aria-pressed', opponent === 'friend'); $('tosolo').setAttribute('aria-pressed', opponent === 'solo'); $('toworld').setAttribute('aria-pressed', opponent === 'world'); renderWorld(); $('solobox').hidden = opponent !== 'solo';
     $('aiform').hidden = opponent !== 'ai'; $('friendbox').hidden = opponent !== 'friend';
     const on = net.state !== 'off';
     $('offline').hidden = !online; $('connect').hidden = online || on || Boolean(invite); $('connected').hidden = online || !on || Boolean(invite);
@@ -388,7 +511,7 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   }
   const table = (head, rows) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   function renderStats() {
-    const vs = [...versus(results(), pid), ...versus(store.get('botresults', []), pid)];
+    const vs = [...versus(results(), pid), ...versus(store.get('liresults', []), pid), ...versus(store.get('botresults', []), pid)];
     const sum = k => vs.reduce((s, x) => s + x[k], 0), n = sum('wins') + sum('draws') + sum('losses');
     $('statsbox').hidden = !n;
     $('stats').innerHTML = n ? `<div id="bar3" role="img" aria-label="${sum('wins')} victoires, ${sum('draws')} nulles, ${sum('losses')} défaites">${[['wins', 'w'], ['draws', 'd'], ['losses', 'l']].map(([k, c]) => sum(k) ? `<i class="${c}" style="flex:${sum(k)}"></i>` : '').join('')}</div>
@@ -410,6 +533,16 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
   $('aiform').onsubmit = e => { e.preventDefault(); note(''); store.set('bot', +$('ailevel').value); startBot(+$('ailevel').value, $('aicolor').value); };
   const startSolo = () => begin({ id: crypto.randomUUID(), kind: 'solo', me: 'w', opp: { pid: 'seul', name: 'Noirs' }, time: null });
   $('startsolo').onclick = () => { note(''); startSolo(); };
+  $('toworld').onclick = () => { opponent = 'world'; note(''); renderLobby(); };
+  $('wpace').innerHTML = Object.entries(PACES).map(([k, t]) => `<option value="${k}"${k === store.get('lipace', '10+0') ? ' selected' : ''}>${t}</option>`).join('');
+  $('wrated').checked = store.get('lirated', true);
+  $('wform').onsubmit = e => { e.preventDefault(); seek(); };
+  $('wcancel').onclick = () => { stopSeek(); renderLobby(); };
+  $('wconnect').onclick = async () => {
+    $('wconnect').disabled = true; worldNote('');
+    try { if (await li.login()) points(0); } catch (err) { worldNote(err.message); } finally { $('wconnect').disabled = false; renderLobby(); }
+  };
+  $('wout').onclick = async () => { if (active() && world()) return; stopSeek(); try { await li.logout(); worldNote(''); } catch { worldNote('Déconnecté ici. Lichess n’a pas répondu : vous pouvez aussi retirer l’accès de PabChess dans vos réglages Lichess.'); } renderLobby(); };
   $('tosolo').onclick = () => { opponent = 'solo'; note(''); renderLobby(); };
   $('toai').onclick = () => { opponent = 'ai'; note(''); renderLobby(); };
   $('tofriend').onclick = () => { opponent = 'friend'; note(''); renderLobby(); };
@@ -436,6 +569,11 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     const sure = M.sure; M.sure = false;
     if (act === 'sure') { M.sure = true; render(); }
     else if (act === 'unsure') render();
+    else if (act === 'resign' && sure && world()) { render(); tell(M.moves.length < 2 ? 'abort' : 'resign'); }
+    else if (world() && act === 'draw') tell('draw/yes');
+    else if (world() && act === 'drawyes') tell('draw/yes');
+    else if (world() && act === 'drawno') { M.drawFrom = null; render(); tell('draw/no'); }
+    else if (act === 'claim') tell('claim-victory');
     else if (act === 'resign' && sure) { send(M.conn, { t: 'resign', id: M.id }); finish(other(M.me), 'resign'); }
     else if (act === 'draw') { M.drawFrom = M.me; send(M.conn, { t: 'draw', id: M.id }); render(); }
     else if (act === 'drawyes') { send(M.conn, { t: 'end', id: M.id, r: 'd', reason: 'agreed' }); finish('d', 'agreed'); }
@@ -446,7 +584,8 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
     else if (act === 'restart') startSolo();
     else if (act === 'leave') { M = null; save(); render(); }
     else if (act === 'again') {
-      if (M.kind === 'ai') startBot(M.level, other(M.me));
+      if (world()) { M = null; save(); render(); seek(); }
+      else if (M.kind === 'ai') startBot(M.level, other(M.me));
       else { opponent = 'friend'; challenge(M.opp.code, M.opp.name, M.timeKey ?? '0', other(M.me)); $('waiting').scrollIntoView({ block: 'center' }); }
     }
   };
@@ -456,12 +595,20 @@ export function setupPlay({ store, esc, online, still, showPage, analyse, change
 
   const live = store.get('live', null);
   if (live?.moves && live.opp) try {
-    M = { ...live, chess: chessOf(live.moves), tick: Date.now(), lost: live.kind === 'friend', sure: false };
+    M = { ...live, chess: chessOf(live.moves), tick: Date.now(), lost: live.kind !== 'ai' && live.kind !== 'solo', sure: false };
     board.flipped = M.me === 'b';
     if (M.kind === 'friend') opponent = 'friend';
-    think();
+    if (world()) { opponent = 'world'; if (online || !li.on) M = null; else follow(M.id); }
+    if (M) think();
   } catch { M = null; store.set('live', null); }
   if (!online && (store.get('netplay', false) || M?.kind === 'friend')) goOnline();
   showInvite(); render();
-  return { invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && M.kind === 'friend', startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
+  if (!online && li.on) points(0);
+  // Retour de la page de connexion de Lichess.
+  let returned = false;
+  if (!online && sessionStorage.getItem('lichess') && /[?&]state=/.test(location.search)) {
+    returned = true; opponent = 'world'; worldNote('Connexion à Lichess…');
+    li.back().then(() => { sayWorld = ''; points(0); }, err => { sayWorld = err.message; }).finally(renderLobby);
+  }
+  return { returned, invited: () => Boolean(invite), refresh: render, active, versusFriend: () => active() && ['friend', 'lichess'].includes(M.kind), startSolo, myTurn: () => active() && !solo() && M.chess.turn() === M.me, setTheme: t => { $('arena').dataset.board = t; } };
 }
